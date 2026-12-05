@@ -177,6 +177,70 @@
     return layer;
 }
 
++ (UIColor *)steelTextureColor {
+    return [UIColor colorWithPatternImage:[self brushedSteelPatternImage]];
+}
+
++ (UIColor *)recessedWellColor {
+    return [UIColor colorWithRed:0.843 green:0.859 blue:0.882 alpha:1.0];
+}
+
++ (UIImage *)brushedSteelPatternImage {
+    static UIImage *tile = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        const int w = 128;
+        const int h = 128;
+        UIGraphicsBeginImageContextWithOptions(CGSizeMake(w, h), YES, 1.0);
+        CGContextRef ctx = UIGraphicsGetCurrentContext();
+
+        // Base brushed light-grey aluminum
+        CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:0.867 green:0.878 blue:0.898 alpha:1.0].CGColor);
+        CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
+
+        // Deterministic horizontal micro-brush grain
+        uint32_t seed = 0x51A7E001;
+        for (int y = 0; y < h; y++) {
+            seed = seed * 1664525u + 1013904223u;
+            int delta = (int)((seed >> 24) & 0x0F) - 7;
+            CGFloat lum = 0.865 + (CGFloat)delta * 0.0032;
+            CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:lum green:lum + 0.006 blue:lum + 0.014 alpha:1.0].CGColor);
+            CGContextFillRect(ctx, CGRectMake(0, y, w, 1));
+        }
+
+        tile = UIGraphicsGetImageFromCurrentImageContext();
+        UIGraphicsEndImageContext();
+    });
+    return tile;
+}
+
++ (void)applyRecessedWellStyleToView:(UIView *)view cornerRadius:(CGFloat)radius {
+    view.backgroundColor = [self surfaceColor];
+    view.layer.cornerRadius = radius;
+    view.layer.borderWidth = 1.0;
+    view.layer.borderColor = [self darkSteelBorderColor].CGColor;
+    view.layer.shadowColor = [UIColor whiteColor].CGColor;
+    view.layer.shadowOpacity = 0.80f;
+    view.layer.shadowRadius = 0.0f;
+    view.layer.shadowOffset = CGSizeMake(0.0f, 1.0f);
+}
+
++ (CAGradientLayer *)classicAwningGradientWithBounds:(CGRect)bounds {
+    CAGradientLayer *layer = [CAGradientLayer layer];
+    layer.frame = bounds;
+    // Iconic classic iTunes/iPod light-grey metallic awning
+    layer.colors = @[
+        (id)[UIColor colorWithRed:0.945 green:0.953 blue:0.965 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.851 green:0.867 blue:0.890 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.796 green:0.816 blue:0.847 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.733 green:0.757 blue:0.796 alpha:1.0].CGColor
+    ];
+    layer.locations = @[@0.0, @0.46, @0.50, @1.0];
+    layer.startPoint = CGPointMake(0.5, 0.0);
+    layer.endPoint = CGPointMake(0.5, 1.0);
+    return layer;
+}
+
 + (CAGradientLayer *)silverSidebarGradientWithBounds:(CGRect)bounds {
     return [self brushedAluminumGradientWithBounds:bounds];
 }

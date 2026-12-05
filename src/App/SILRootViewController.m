@@ -94,8 +94,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
 - (void)buildSidebar {
     _sidebarContainer = [[UIView alloc] init];
     _sidebarContainer.translatesAutoresizingMaskIntoConstraints = NO;
-    _sidebarGradient = [SILTheme silverSidebarGradientWithBounds:CGRectZero];
-    [_sidebarContainer.layer insertSublayer:_sidebarGradient atIndex:0];
+    _sidebarContainer.backgroundColor = [SILTheme steelTextureColor];
     [self.view addSubview:_sidebarContainer];
 
     _brandLabel = [[UILabel alloc] init];

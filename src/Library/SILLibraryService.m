@@ -1,5 +1,8 @@
 #import "SILLibraryService.h"
 #import "App/SILTheme.h"
+#import "Database/SILDatabase.h"
+#import "Artwork/SILArtworkManager.h"
+#import "Importer/SILFileImporter.h"
 
 NSString *const SILLibraryDidChangeNotification = @"SILLibraryDidChangeNotification";
 NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidChangeNotification";
@@ -11,6 +14,7 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
 @property (strong, nonatomic) NSMutableArray<SILPlaylist *> *mutablePlaylists;
 @property (strong, nonatomic) NSMutableArray<SILTrack *> *mutableQueue;
 @property (assign, nonatomic) BOOL demoModeActive;
+@property (assign, nonatomic) BOOL storageInitialized;
 @end
 
 @implementation SILLibraryService
@@ -37,6 +41,98 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
     return self;
 }
 
+- (void)initializeStorageAndReload {
+    if (self.storageInitialized) return;
+    self.storageInitialized = YES;
+
+    NSString *appSupport = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+
+    NSString *dbPath = [appSupport stringByAppendingPathComponent:@"Silhouette/silhouette.sqlite"];
+    NSString *artCache = [caches stringByAppendingPathComponent:@"SilhouetteArtwork"];
+
+    [[SILDatabase sharedDatabase] openAtPath:dbPath];
+    [[SILArtworkManager sharedManager] configureCacheDirectory:artCache];
+    [[SILFileImporter sharedImporter] ensureImportDirectoriesExist];
+
+    [self reloadFromDatabase];
+}
+
+- (void)reloadFromDatabase {
+    if (self.demoModeActive) return;
+
+    NSArray<SILTrack *> *dbTracks = [[SILDatabase sharedDatabase] fetchAllTracks];
+    NSArray<SILPlaylist *> *dbPlaylists = [[SILDatabase sharedDatabase] fetchAllPlaylists];
+
+    [self.mutableTracks setArray:dbTracks];
+    [self.mutablePlaylists setArray:dbPlaylists];
+    [self rebuildAlbumsAndArtistsFromTracks:dbTracks];
+
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILLibraryDidChangeNotification object:self];
+}
+
+- (void)rebuildAlbumsAndArtistsFromTracks:(NSArray<SILTrack *> *)tracks {
+    [self.mutableAlbums removeAllObjects];
+    [self.mutableArtists removeAllObjects];
+
+    NSMutableDictionary<NSString *, SILAlbum *> *albumMap = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSMutableSet *> *artistAlbumSets = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSNumber *> *artistTrackCounts = [NSMutableDictionary dictionary];
+
+    for (SILTrack *t in tracks) {
+        NSString *albName = t.album.length > 0 ? t.album : @"Unknown Album";
+        NSString *artName = t.albumArtist.length > 0 ? t.albumArtist : (t.artist.length > 0 ? t.artist : @"Unknown Artist");
+
+        SILAlbum *alb = albumMap[albName];
+        if (!alb) {
+            alb = [[SILAlbum alloc] init];
+            alb.albumId = albName;
+            alb.title = albName;
+            alb.artist = artName;
+            alb.year = t.year;
+            alb.trackCount = 0;
+            alb.artworkHash = t.artworkHash;
+            albumMap[albName] = alb;
+        }
+        alb.trackCount += 1;
+        if (alb.artworkHash.length == 0 && t.artworkHash.length > 0) {
+            alb.artworkHash = t.artworkHash;
+        }
+        if (alb.year == 0 && t.year > 0) {
+            alb.year = t.year;
+        }
+
+        if (!artistAlbumSets[artName]) artistAlbumSets[artName] = [NSMutableSet set];
+        [artistAlbumSets[artName] addObject:albName];
+        artistTrackCounts[artName] = @([artistTrackCounts[artName] integerValue] + 1);
+    }
+
+    NSArray *sortedAlbums = [[albumMap allValues] sortedArrayUsingComparator:^NSComparisonResult(SILAlbum *a, SILAlbum *b) {
+        return [a.title localizedCaseInsensitiveCompare:b.title];
+    }];
+    [self.mutableAlbums setArray:sortedAlbums];
+
+    NSArray *sortedArtists = [[artistAlbumSets allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    for (NSString *name in sortedArtists) {
+        SILArtist *art = [[SILArtist alloc] init];
+        art.name = name;
+        art.albumCount = artistAlbumSets[name].count;
+        art.trackCount = [artistTrackCounts[name] integerValue];
+        [self.mutableArtists addObject:art];
+    }
+}
+
+- (void)rescanLibraryWithProgress:(void (^)(NSInteger processed, NSInteger total, NSString *currentFile))progressBlock
+                       completion:(void (^)(SILImportSummary *summary))completionBlock {
+    self.demoModeActive = NO;
+    [[SILFileImporter sharedImporter] scanLibraryWithProgress:progressBlock completion:^(SILImportSummary *summary) {
+        [self reloadFromDatabase];
+        if (completionBlock) {
+            completionBlock(summary);
+        }
+    }];
+}
+
 - (NSArray<SILAlbum *> *)albums { return [self.mutableAlbums copy]; }
 - (NSArray<SILArtist *> *)artists { return [self.mutableArtists copy]; }
 - (NSArray<SILTrack *> *)tracks { return [self.mutableTracks copy]; }
@@ -44,6 +140,10 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
 - (NSMutableArray<SILTrack *> *)queueTracks { return self.mutableQueue; }
 
 - (NSArray<SILTrack *> *)recentlyPlayedTracks {
+    if (!self.demoModeActive && self.storageInitialized) {
+        return [[SILDatabase sharedDatabase] fetchRecentlyPlayedTracksWithLimit:50];
+    }
+
     NSMutableArray<SILTrack *> *played = [NSMutableArray array];
     for (SILTrack *t in self.mutableTracks) {
         if (t.playCount > 0 || t.lastPlayedTimestamp > 0) {
@@ -91,91 +191,70 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
 }
 
 - (UIImage *)artworkForHash:(NSString *)artworkHash title:(NSString *)fallbackTitle size:(CGSize)size {
+    if (!self.demoModeActive && artworkHash.length > 0) {
+        return [[SILArtworkManager sharedManager] artworkForHash:artworkHash fallbackTitle:fallbackTitle size:size];
+    }
     return [SILTheme placeholderArtworkForTitle:fallbackTitle size:size];
 }
 
 - (void)toggleDemoPreviewTracks:(BOOL)enabled {
-    [self.mutableTracks removeAllObjects];
-    [self.mutableAlbums removeAllObjects];
-    [self.mutableArtists removeAllObjects];
-    [self.mutablePlaylists removeAllObjects];
+    self.demoModeActive = enabled;
     [self.mutableQueue removeAllObjects];
     self.currentQueueIndex = NSNotFound;
     self.isPlaying = NO;
     self.currentTime = 0.0;
-    self.demoModeActive = enabled;
 
-    if (enabled) {
-        NSArray *seedAlbums = @[
-            @{@"title": @"Silver Lining", @"artist": @"Glass Horizon", @"year": @2014, @"rate": @44100, @"bits": @16},
-            @{@"title": @"Analog Sessions", @"artist": @"Clara Vance", @"year": @2016, @"rate": @96000, @"bits": @24},
-            @{@"title": @"Cupertino Rain", @"artist": @"Night Ferry", @"year": @2011, @"rate": @44100, @"bits": @16},
-            @{@"title": @"Monochrome Suite", @"artist": @"Glass Horizon", @"year": @2015, @"rate": @48000, @"bits": @24},
-            @{@"title": @"Late Night AUX", @"artist": @"Soren Bell", @"year": @2013, @"rate": @44100, @"bits": @16},
-            @{@"title": @"Aluminum Dreams", @"artist": @"Clara Vance", @"year": @2012, @"rate": @88200, @"bits": @24}
-        ];
+    if (!enabled) {
+        [self reloadFromDatabase];
+        [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
+        return;
+    }
 
-        int64_t tid = 1;
-        NSMutableDictionary<NSString *, NSMutableSet *> *artistAlbumSets = [NSMutableDictionary dictionary];
-        NSMutableDictionary<NSString *, NSNumber *> *artistTrackCounts = [NSMutableDictionary dictionary];
+    [self.mutableTracks removeAllObjects];
+    [self.mutableAlbums removeAllObjects];
+    [self.mutableArtists removeAllObjects];
+    [self.mutablePlaylists removeAllObjects];
 
-        for (NSDictionary *info in seedAlbums) {
-            SILAlbum *alb = [[SILAlbum alloc] init];
-            alb.albumId = info[@"title"];
-            alb.title = info[@"title"];
-            alb.artist = info[@"artist"];
-            alb.year = [info[@"year"] integerValue];
-            alb.trackCount = 4;
-            alb.artworkHash = info[@"title"];
-            [self.mutableAlbums addObject:alb];
+    NSArray *seedAlbums = @[
+        @{@"title": @"Silver Lining", @"artist": @"Glass Horizon", @"year": @2014, @"rate": @44100, @"bits": @16},
+        @{@"title": @"Analog Sessions", @"artist": @"Clara Vance", @"year": @2016, @"rate": @96000, @"bits": @24},
+        @{@"title": @"Cupertino Rain", @"artist": @"Night Ferry", @"year": @2011, @"rate": @44100, @"bits": @16},
+        @{@"title": @"Monochrome Suite", @"artist": @"Glass Horizon", @"year": @2015, @"rate": @48000, @"bits": @24},
+        @{@"title": @"Late Night AUX", @"artist": @"Soren Bell", @"year": @2013, @"rate": @44100, @"bits": @16},
+        @{@"title": @"Aluminum Dreams", @"artist": @"Clara Vance", @"year": @2012, @"rate": @88200, @"bits": @24}
+    ];
 
-            if (!artistAlbumSets[alb.artist]) artistAlbumSets[alb.artist] = [NSMutableSet set];
-            [artistAlbumSets[alb.artist] addObject:alb.title];
-
-            for (NSInteger i = 1; i <= 4; i++) {
-                SILTrack *t = [[SILTrack alloc] init];
-                t.trackId = tid++;
-                t.title = [NSString stringWithFormat:@"%@ — Movement %ld", alb.title, (long)i];
-                t.artist = alb.artist;
-                t.albumArtist = alb.artist;
-                t.album = alb.title;
-                t.genre = @"Instrumental";
-                t.trackNumber = i;
-                t.discNumber = 1;
-                t.year = alb.year;
-                t.duration = 210.0 + (i * 19.0);
-                t.sampleRate = [info[@"rate"] integerValue];
-                t.bitsPerSample = [info[@"bits"] integerValue];
-                t.channels = 2;
-                t.playCount = (i == 1) ? 3 : 0;
-                t.lastPlayedTimestamp = (i == 1) ? ([[NSDate date] timeIntervalSince1970] - tid * 120) : 0;
-                t.artworkHash = alb.artworkHash;
-                [self.mutableTracks addObject:t];
-                artistTrackCounts[alb.artist] = @([artistTrackCounts[alb.artist] integerValue] + 1);
-            }
+    int64_t tid = 1;
+    for (NSDictionary *info in seedAlbums) {
+        for (NSInteger i = 1; i <= 4; i++) {
+            SILTrack *t = [[SILTrack alloc] init];
+            t.trackId = tid++;
+            t.title = [NSString stringWithFormat:@"%@ - Movement %ld", info[@"title"], (long)i];
+            t.artist = info[@"artist"];
+            t.albumArtist = info[@"artist"];
+            t.album = info[@"title"];
+            t.genre = @"Instrumental";
+            t.trackNumber = i;
+            t.discNumber = 1;
+            t.year = [info[@"year"] integerValue];
+            t.duration = 210.0 + (i * 19.0);
+            t.sampleRate = [info[@"rate"] integerValue];
+            t.bitsPerSample = [info[@"bits"] integerValue];
+            t.channels = 2;
+            t.playCount = (i == 1) ? 3 : 0;
+            t.lastPlayedTimestamp = (i == 1) ? ([[NSDate date] timeIntervalSince1970] - tid * 120) : 0;
+            [self.mutableTracks addObject:t];
         }
+    }
+    [self rebuildAlbumsAndArtistsFromTracks:self.mutableTracks];
 
-        for (NSString *artistName in [[artistAlbumSets allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) {
-            SILArtist *art = [[SILArtist alloc] init];
-            art.name = artistName;
-            art.albumCount = artistAlbumSets[artistName].count;
-            art.trackCount = [artistTrackCounts[artistName] integerValue];
-            art.artworkHash = artistName;
-            [self.mutableArtists addObject:art];
-        }
+    SILPlaylist *p1 = [[SILPlaylist alloc] init];
+    p1.playlistId = 1;
+    p1.name = @"Late Night 24-bit";
+    p1.trackCount = 6;
+    [self.mutablePlaylists addObject:p1];
 
-        SILPlaylist *p1 = [[SILPlaylist alloc] init];
-        p1.playlistId = 1;
-        p1.name = @"Late Night 24-bit";
-        p1.trackCount = 6;
-        [self.mutablePlaylists addObject:p1];
-
-        SILPlaylist *p2 = [[SILPlaylist alloc] init];
-        p2.playlistId = 2;
-        p2.name = @"Reference AUX Mix";
-        p2.trackCount = 4;
-        [self.mutablePlaylists addObject:p2];
-
+    if (self.mutableAlbums.count > 0) {
         [self.mutableQueue addObjectsFromArray:[self tracksForAlbum:self.mutableAlbums.firstObject]];
         self.currentQueueIndex = 0;
         self.currentTime = 48.0;
@@ -191,8 +270,12 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
     self.currentTime = 0.0;
     self.isPlaying = YES;
     SILTrack *t = self.mutableQueue[index];
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
     t.playCount += 1;
-    t.lastPlayedTimestamp = [[NSDate date] timeIntervalSince1970];
+    t.lastPlayedTimestamp = now;
+    if (!self.demoModeActive && t.trackId > 0) {
+        [[SILDatabase sharedDatabase] incrementPlayCountForTrackId:t.trackId atTimestamp:now];
+    }
     [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
@@ -248,6 +331,15 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
 - (void)createPlaylistNamed:(NSString *)name {
     NSString *trimmed = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (trimmed.length == 0) return;
+
+    if (!self.demoModeActive && self.storageInitialized) {
+        SILPlaylist *created = [[SILDatabase sharedDatabase] createPlaylistNamed:trimmed];
+        if (created) {
+            [self reloadFromDatabase];
+        }
+        return;
+    }
+
     SILPlaylist *pl = [[SILPlaylist alloc] init];
     pl.playlistId = (int64_t)(self.mutablePlaylists.count + 1);
     pl.name = trimmed;

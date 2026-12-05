@@ -5,6 +5,8 @@
 extern NSString *const SILLibraryDidChangeNotification;
 extern NSString *const SILPlaybackStateDidChangeNotification;
 
+@class SILImportSummary;
+
 @interface SILLibraryService : NSObject
 
 + (instancetype)sharedService;
@@ -22,6 +24,10 @@ extern NSString *const SILPlaybackStateDidChangeNotification;
 @property (assign, nonatomic) BOOL shuffleEnabled;
 @property (assign, nonatomic) NSInteger repeatMode; // 0=Off, 1=All, 2=One
 @property (readonly, nonatomic) BOOL demoModeActive;
+
+- (void)initializeStorageAndReload;
+- (void)rescanLibraryWithProgress:(void (^)(NSInteger processed, NSInteger total, NSString *currentFile))progressBlock
+                       completion:(void (^)(SILImportSummary *summary))completionBlock;
 
 - (SILTrack *)currentTrack;
 - (NSArray<SILTrack *> *)tracksForAlbum:(SILAlbum *)album;

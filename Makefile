@@ -23,6 +23,10 @@ Silhouette_FILES = \
 	src/App/SILSpikeViewController.m \
 	src/Library/SILModels.m \
 	src/Library/SILLibraryService.m \
+	src/Database/SILDatabase.m \
+	src/Metadata/SILFLACMetadataReader.m \
+	src/Artwork/SILArtworkManager.m \
+	src/Importer/SILFileImporter.m \
 	src/UI/Common/SILSilverChromeView.m \
 	src/UI/Common/SILMiniPlayerBar.m \
 	src/UI/Library/SILAlbumsViewController.m \

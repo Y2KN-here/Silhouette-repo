@@ -95,7 +95,7 @@
 
     self.collectionView = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:layout];
     self.collectionView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.collectionView.backgroundColor = [SILTheme canvasBackgroundColor];
+    self.collectionView.backgroundColor = [SILTheme steelTextureColor];
     self.collectionView.alwaysBounceVertical = YES;
     self.collectionView.dataSource = self;
     self.collectionView.delegate = self;

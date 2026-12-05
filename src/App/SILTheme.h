@@ -26,6 +26,11 @@
 + (CAGradientLayer *)silverHeaderGradientWithBounds:(CGRect)bounds;
 + (CAGradientLayer *)brushedAluminumGradientWithBounds:(CGRect)bounds;
 + (CAGradientLayer *)silverSidebarGradientWithBounds:(CGRect)bounds;
++ (UIColor *)steelTextureColor;
++ (UIColor *)recessedWellColor;
++ (UIImage *)brushedSteelPatternImage;
++ (void)applyRecessedWellStyleToView:(UIView *)view cornerRadius:(CGFloat)radius;
++ (CAGradientLayer *)classicAwningGradientWithBounds:(CGRect)bounds;
 + (UIImage *)placeholderArtworkForTitle:(NSString *)title size:(CGSize)size;
 + (UIImage *)reflectionImageForImage:(UIImage *)image heightRatio:(CGFloat)ratio;
 

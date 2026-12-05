@@ -16,7 +16,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Equaliser";
-    self.view.backgroundColor = [SILTheme canvasBackgroundColor];
+    self.view.backgroundColor = [SILTheme steelTextureColor];
     self.bandNames = @[@"31", @"62", @"125", @"250", @"500", @"1K", @"2K", @"4K", @"8K", @"16K"];
     self.bandSliders = [NSMutableArray array];
     self.bandGainLabels = [NSMutableArray array];

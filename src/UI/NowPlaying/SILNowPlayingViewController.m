@@ -2,12 +2,15 @@
 #import "App/SILTheme.h"
 #import "App/SILIcons.h"
 #import "App/SILAmbientColor.h"
+#import "UI/Common/SILSilverChromeView.h"
 #import "Library/SILLibraryService.h"
 #import "Library/SILModels.h"
 #import <MediaPlayer/MediaPlayer.h>
 
 @interface SILNowPlayingViewController ()
 @property (strong, nonatomic) CAGradientLayer *bgGradient;
+@property (strong, nonatomic) SILSilverChromeView *topAwningBar;
+@property (strong, nonatomic) UILabel *navTitleLabel;
 @property (strong, nonatomic) UIButton *dismissButton;
 @property (strong, nonatomic) UIView *artworkFrame;
 @property (strong, nonatomic) UIImageView *artworkView;
@@ -65,15 +68,28 @@
 }
 
 - (void)buildUI {
+    _topAwningBar = [[SILSilverChromeView alloc] init];
+    _topAwningBar.translatesAutoresizingMaskIntoConstraints = NO;
+    _topAwningBar.showsTopBorder = NO;
+    [self.view addSubview:_topAwningBar];
+
+    _navTitleLabel = [[UILabel alloc] init];
+    _navTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _navTitleLabel.text = @"Now Playing";
+    _navTitleLabel.font = [UIFont boldSystemFontOfSize:17.5];
+    _navTitleLabel.textColor = [SILTheme primaryTextColor];
+    [SILTheme applyEmbossedLabelStyle:_navTitleLabel];
+    [_topAwningBar addSubview:_navTitleLabel];
+
     _dismissButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _dismissButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [_dismissButton setImage:[SILIcons icon:SILIconChevronDown size:16.0 color:[SILTheme primaryTextColor]] forState:UIControlStateNormal];
+    [_dismissButton setImage:[SILIcons icon:SILIconChevronDown size:15.0 color:[SILTheme primaryTextColor]] forState:UIControlStateNormal];
     [_dismissButton setTitle:@"  Done" forState:UIControlStateNormal];
-    _dismissButton.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
+    _dismissButton.titleLabel.font = [UIFont boldSystemFontOfSize:14.0];
     _dismissButton.tintColor = [SILTheme primaryTextColor];
-    [SILTheme applyGlossySilverButton:_dismissButton cornerRadius:8.0];
+    [SILTheme applyGlossySilverButton:_dismissButton cornerRadius:7.0];
     [_dismissButton addTarget:self action:@selector(onDismiss:) forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:_dismissButton];
+    [_topAwningBar addSubview:_dismissButton];
 
     _artworkFrame = [[UIView alloc] init];
     _artworkFrame.translatesAutoresizingMaskIntoConstraints = NO;
@@ -180,10 +196,18 @@
     [_controlsContainer addSubview:_queueButton];
 
     [NSLayoutConstraint activateConstraints:@[
-        [_dismissButton.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor constant:12.0],
-        [_dismissButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24.0],
-        [_dismissButton.widthAnchor constraintEqualToConstant:92.0],
-        [_dismissButton.heightAnchor constraintEqualToConstant:34.0],
+        [_topAwningBar.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
+        [_topAwningBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_topAwningBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_topAwningBar.heightAnchor constraintEqualToConstant:48.0],
+
+        [_navTitleLabel.centerXAnchor constraintEqualToAnchor:_topAwningBar.centerXAnchor],
+        [_navTitleLabel.centerYAnchor constraintEqualToAnchor:_topAwningBar.centerYAnchor],
+
+        [_dismissButton.centerYAnchor constraintEqualToAnchor:_topAwningBar.centerYAnchor],
+        [_dismissButton.leadingAnchor constraintEqualToAnchor:_topAwningBar.leadingAnchor constant:16.0],
+        [_dismissButton.widthAnchor constraintEqualToConstant:86.0],
+        [_dismissButton.heightAnchor constraintEqualToConstant:32.0],
 
         [_artworkView.topAnchor constraintEqualToAnchor:_artworkFrame.topAnchor],
         [_artworkView.leadingAnchor constraintEqualToAnchor:_artworkFrame.leadingAnchor],
@@ -266,7 +290,7 @@
     ]];
 
     self.portraitConstraints = @[
-        [_artworkFrame.topAnchor constraintEqualToAnchor:_dismissButton.bottomAnchor constant:14.0],
+        [_artworkFrame.topAnchor constraintEqualToAnchor:_topAwningBar.bottomAnchor constant:20.0],
         [_artworkFrame.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [_artworkFrame.widthAnchor constraintLessThanOrEqualToConstant:360.0],
         [_artworkFrame.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.48],

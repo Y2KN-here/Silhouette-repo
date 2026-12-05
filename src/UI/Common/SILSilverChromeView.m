@@ -16,7 +16,7 @@
         _showsTopBorder = YES;
         _showsBottomBorder = YES;
 
-        _gradientLayer = [SILTheme silverHeaderGradientWithBounds:self.bounds];
+        _gradientLayer = [SILTheme classicAwningGradientWithBounds:self.bounds];
         [self.layer insertSublayer:_gradientLayer atIndex:0];
 
         _topBorderLine = [[UIView alloc] init];

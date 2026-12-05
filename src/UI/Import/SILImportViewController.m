@@ -2,9 +2,12 @@
 #import "App/SILTheme.h"
 #import "App/SILSpikeViewController.h"
 #import "Library/SILLibraryService.h"
+#import "Importer/SILFileImporter.h"
 
 @interface SILImportViewController () <UITableViewDataSource, UITableViewDelegate>
 @property (strong, nonatomic) UITableView *tableView;
+@property (copy, nonatomic) NSString *scanStatusText;
+@property (assign, nonatomic) BOOL scanning;
 @end
 
 @implementation SILImportViewController
@@ -12,11 +15,12 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Import Music";
-    self.view.backgroundColor = [SILTheme canvasBackgroundColor];
+    self.view.backgroundColor = [SILTheme steelTextureColor];
+    self.scanStatusText = @"Tap to scan USB & Documents folders for .flac files";
 
     _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleGrouped];
     _tableView.translatesAutoresizingMaskIntoConstraints = NO;
-    _tableView.backgroundColor = [SILTheme canvasBackgroundColor];
+    _tableView.backgroundColor = [SILTheme steelTextureColor];
     _tableView.separatorColor = [SILTheme subtleSeparatorColor];
     _tableView.dataSource = self;
     _tableView.delegate = self;
@@ -74,10 +78,10 @@
         cell.textLabel.text = @"USB Music Folder";
         cell.detailTextLabel.text = @"/var/mobile/Media/Silhouette/Music (copy FLAC folders from Windows via AFC / iFunBox / OpenSSH)";
     } else if (indexPath.section == 0 && indexPath.row == 1) {
-        cell.textLabel.text = @"Scan USB & Documents Folders";
-        cell.detailTextLabel.text = @"Metadata & artwork indexing arrives in Phase 3";
+        cell.textLabel.text = self.scanning ? @"Scanning FLAC Library..." : @"Scan USB & Documents Folders";
+        cell.detailTextLabel.text = self.scanStatusText;
         cell.textLabel.textColor = [SILTheme accentColor];
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.accessoryType = self.scanning ? UITableViewCellAccessoryNone : UITableViewCellAccessoryDisclosureIndicator;
     } else if (indexPath.section == 1) {
         cell.textLabel.text = @"Start Local Wi-Fi Import Server";
         cell.detailTextLabel.text = @"Browser drag-and-drop FLAC uploader arrives in Phase 6";
@@ -108,12 +112,27 @@
     if (indexPath.section == 3) {
         SILSpikeViewController *probe = [[SILSpikeViewController alloc] init];
         [self.navigationController pushViewController:probe animated:YES];
-    } else if ((indexPath.section == 0 && indexPath.row == 1) || indexPath.section == 1) {
-        NSString *msg = (indexPath.section == 0)
-            ? @"FLAC metadata & artwork indexing will be wired in Phase 3."
-            : @"Local Wi-Fi HTTP upload server will be wired in Phase 6.";
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Coming in Next Phase"
-                                                                       message:msg
+    } else if (indexPath.section == 0 && indexPath.row == 1) {
+        if (self.scanning) return;
+        self.scanning = YES;
+        self.scanStatusText = @"Starting scan...";
+        [self.tableView reloadData];
+
+        __weak typeof(self) weakSelf = self;
+        [[SILLibraryService sharedService] rescanLibraryWithProgress:^(NSInteger processed, NSInteger total, NSString *currentFile) {
+            weakSelf.scanStatusText = [NSString stringWithFormat:@"Indexing %ld / %ld: %@", (long)processed, (long)total, currentFile];
+            [weakSelf.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:1 inSection:0]] withRowAnimation:UITableViewRowAnimationNone];
+        } completion:^(SILImportSummary *summary) {
+            weakSelf.scanning = NO;
+            weakSelf.scanStatusText = [NSString stringWithFormat:@"Indexed %ld files (%ld new/updated, %ld unchanged)",
+                                       (long)summary.scannedFiles,
+                                       (long)summary.addedOrUpdatedFiles,
+                                       (long)summary.skippedUnchangedFiles];
+            [weakSelf.tableView reloadData];
+        }];
+    } else if (indexPath.section == 1) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Wi-Fi Import Server"
+                                                                       message:@"Local Wi-Fi HTTP upload server will be wired in Phase 6."
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
