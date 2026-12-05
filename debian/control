@@ -1,0 +1,9 @@
+Package: com.silhouette.player
+Name: Silhouette
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Offline FLAC music player for iPad.
+Maintainer: Your Name
+Author: y2kngrumpyganii
+Section: Multimedia
+Depends: firmware (>= 9.0)
