@@ -1,0 +1,52 @@
+# Silhouette — Standalone iOS 9.3.5 / ARMv7 Application Makefile (Theos)
+# Note: Use ARCHS=armv7 and SDK 9.3 (or 10.3) with deployment target 9.0.
+# Built completely headlessly without ibtool or actool.
+
+SDK_VERSION ?= 9.3
+TARGET := iphone:clang:$(SDK_VERSION):9.0
+ARCHS := armv7
+
+# Keep packaging cleanly targeting /Applications/Silhouette.app (no Substrate tweak injection)
+INSTALL_TARGET_PROCESSES =
+
+include $(THEOS)/makefiles/common.mk
+
+APPLICATION_NAME = Silhouette
+Silhouette_INSTALL_PATH = /Applications
+Silhouette_FILES = \
+	src/App/main.m \
+	src/App/SILAppDelegate.m \
+	src/App/SILTheme.m \
+	src/App/SILSpikeViewController.m
+
+Silhouette_FRAMEWORKS = \
+	UIKit \
+	Foundation \
+	CoreGraphics \
+	QuartzCore \
+	AudioToolbox \
+	CoreAudio \
+	AVFoundation \
+	MediaPlayer \
+	ImageIO
+
+Silhouette_LIBRARIES = sqlite3
+Silhouette_CFLAGS = -fobjc-arc -Wall -Wextra -Wno-unused-parameter -Isrc
+Silhouette_LDFLAGS = -Wl,-dead_strip
+Silhouette_CODESIGN_FLAGS = -Sentitlements.plist
+
+# Link static libFLAC.a when built via scripts/build_libflac_armv7.sh
+LIBFLAC_DIR = third_party/prebuilt/armv7
+ifneq ($(wildcard $(LIBFLAC_DIR)/lib/libFLAC.a),)
+	Silhouette_CFLAGS += -DSIL_HAS_LIBFLAC=1 -I$(LIBFLAC_DIR)/include
+	Silhouette_LDFLAGS += $(LIBFLAC_DIR)/lib/libFLAC.a
+endif
+
+include $(THEOS_MAKE_PATH)/application.mk
+
+# Stage resources/Info.plist and flat PNG icons directly into Silhouette.app
+before-stage::
+	@mkdir -p $(THEOS_STAGING_DIR)/Applications/Silhouette.app
+	@cp resources/Info.plist $(THEOS_STAGING_DIR)/Applications/Silhouette.app/Info.plist
+	@cp resources/icons/*.png $(THEOS_STAGING_DIR)/Applications/Silhouette.app/ 2>/dev/null || true
+	@chmod 0755 layout/DEBIAN/postinst layout/DEBIAN/postrm

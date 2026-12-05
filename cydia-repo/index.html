@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Silhouette — Cydia Repository</title>
+  <style>
+    body {
+      font-family: -apple-system, Helvetica Neue, Arial, sans-serif;
+      background: #f2f3f5;
+      color: #1c1e22;
+      margin: 0;
+      padding: 24px;
+    }
+    .card {
+      max-width: 640px;
+      margin: 24px auto;
+      background: #fcfcfe;
+      border: 1px solid #c7cbd2;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+    }
+    h1 { margin: 0 0 8px 0; font-size: 26px; }
+    p { color: #525864; line-height: 1.5; }
+    .btn {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 12px 18px;
+      background: #007aff;
+      color: #ffffff;
+      text-decoration: none;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+    code {
+      display: block;
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: #e5e7eb;
+      border-radius: 8px;
+      font-size: 13px;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Silhouette</h1>
+    <p>Standalone offline FLAC music player for iPad 2 (iOS 9.3.5, 32-bit ARMv7). Installed to <code>/Applications/Silhouette.app</code> with no SpringBoard injection.</p>
+    <a class="btn" id="cydia-link" href="#">Add Source to Cydia</a>
+    <p style="margin-top:16px;font-size:14px;">Or add manually in Cydia &rarr; Sources &rarr; Edit &rarr; Add:</p>
+    <code id="repo-url"></code>
+  </div>
+  <script>
+    var repoUrl = window.location.href.replace(/index\.html$/, '');
+    document.getElementById('repo-url').textContent = repoUrl;
+    document.getElementById('cydia-link').href =
+      'cydia://url/https://cydia.saurik.com/api/share#?source=' + encodeURIComponent(repoUrl);
+  </script>
+</body>
+</html>

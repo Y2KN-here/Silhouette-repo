@@ -1,0 +1,8 @@
+* text=auto
+*.sh text eol=lf
+*.mk text eol=lf
+Makefile text eol=lf
+control text eol=lf
+layout/DEBIAN/* text eol=lf
+resources/Info.plist text eol=lf
+entitlements.plist text eol=lf

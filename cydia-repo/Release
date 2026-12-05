@@ -1,0 +1,8 @@
+Origin: Silhouette Cydia Repository
+Label: Silhouette
+Suite: stable
+Version: 1.0
+Codename: ios
+Architectures: iphoneos-arm
+Components: main
+Description: Standalone native offline FLAC music player for iPad 2 (iOS 9.3.5, ARMv7).

@@ -1,0 +1,9 @@
+.theos/
+packages/
+build/
+third_party/flac-src/
+third_party/prebuilt/
+*.o
+*.dylib
+*.deb
+.DS_Store
