@@ -2,56 +2,157 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Silhouette — Cydia Repository</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Silhouette Repo — Cydia</title>
   <style>
+    * { box-sizing: border-box; }
     body {
-      font-family: -apple-system, Helvetica Neue, Arial, sans-serif;
-      background: #f2f3f5;
-      color: #1c1e22;
       margin: 0;
-      padding: 24px;
+      padding: 0;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      color: #222;
+      background-color: #cbd2d8;
+      background-image: repeating-linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.25) 0px,
+        rgba(255, 255, 255, 0.25) 2px,
+        transparent 2px,
+        transparent 6px
+      );
+      -webkit-text-size-adjust: none;
     }
-    .card {
-      max-width: 640px;
-      margin: 24px auto;
-      background: #fcfcfe;
-      border: 1px solid #c7cbd2;
-      border-radius: 14px;
-      padding: 24px;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+    .navbar {
+      background: linear-gradient(to bottom, #92a7bf 0%, #6d84a2 49%, #5b7494 51%, #425c7d 100%);
+      border-top: 1px solid #b4c3d4;
+      border-bottom: 1px solid #2d3e54;
+      padding: 10px 14px;
+      text-align: center;
+      color: #fff;
+      font-size: 19px;
+      font-weight: bold;
+      text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.55);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
     }
-    h1 { margin: 0 0 8px 0; font-size: 26px; }
-    p { color: #525864; line-height: 1.5; }
-    .btn {
-      display: inline-block;
-      margin-top: 12px;
-      padding: 12px 18px;
-      background: #007aff;
-      color: #ffffff;
-      text-decoration: none;
+    .wrap {
+      max-width: 540px;
+      margin: 0 auto;
+      padding: 14px 12px 28px;
+    }
+    .section-title {
+      margin: 14px 10px 6px;
+      font-size: 14px;
+      font-weight: bold;
+      color: #4c566c;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .group {
+      background: #fff;
+      border: 1px solid #ababab;
       border-radius: 10px;
-      font-weight: 600;
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
+      overflow: hidden;
+    }
+    .row {
+      display: block;
+      padding: 12px 14px;
+      border-top: 1px solid #e0e0e0;
+      text-decoration: none;
+      color: #111;
+      font-size: 15px;
+      line-height: 1.4;
+      position: relative;
+    }
+    .row:first-child { border-top: none; }
+    .row-action {
+      font-weight: bold;
+      color: #1d4e89;
+      background: linear-gradient(to bottom, #ffffff 0%, #f3f5f8 100%);
+    }
+    .row-action:after {
+      content: "›";
+      position: absolute;
+      right: 14px;
+      top: 9px;
+      font-size: 22px;
+      color: #8c8c8c;
+      font-weight: bold;
+    }
+    .header-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .header-box img {
+      width: 56px;
+      height: 56px;
+      border-radius: 11px;
+      border: 1px solid #9aa3b0;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .header-box h1 {
+      margin: 0;
+      font-size: 18px;
+      color: #111;
+    }
+    .header-box span {
+      display: block;
+      margin-top: 2px;
+      font-size: 12px;
+      color: #555;
     }
     code {
       display: block;
-      margin-top: 12px;
-      padding: 10px 12px;
-      background: #e5e7eb;
-      border-radius: 8px;
-      font-size: 13px;
+      margin-top: 6px;
+      padding: 8px 10px;
+      background: #eef1f5;
+      border: 1px solid #ccd2da;
+      border-radius: 6px;
+      font-size: 12px;
+      color: #2c3542;
       word-break: break-all;
+    }
+    .footer {
+      text-align: center;
+      margin-top: 16px;
+      font-size: 12px;
+      color: #4c566c;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
     }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>Silhouette</h1>
-    <p>Standalone offline FLAC music player for iPad 2 (iOS 9.3.5, 32-bit ARMv7). Installed to <code>/Applications/Silhouette.app</code> with no SpringBoard injection.</p>
-    <a class="btn" id="cydia-link" href="#">Add Source to Cydia</a>
-    <p style="margin-top:16px;font-size:14px;">Or add manually in Cydia &rarr; Sources &rarr; Edit &rarr; Add:</p>
-    <code id="repo-url"></code>
+  <div class="navbar">Silhouette Cydia Repo</div>
+  <div class="wrap">
+    <div class="group">
+      <div class="row">
+        <div class="header-box">
+          <img src="CydiaIcon.png" alt="Silhouette">
+          <div>
+            <h1>Silhouette</h1>
+            <span>iPad 2 (A1396) • iOS 9.3.5 • ARMv7</span>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        Standalone offline FLAC music player installed to <strong>/Applications/Silhouette.app</strong>. No Substrate or SpringBoard injection.
+      </div>
+    </div>
+
+    <div class="section-title">Install Repository</div>
+    <div class="group">
+      <a class="row row-action" id="cydia-link" href="#">Add Source to Cydia</a>
+      <a class="row row-action" href="depictions/com.silhouette.player.html">View Package Depiction</a>
+      <div class="row">
+        <strong>Manual Source URL:</strong>
+        <code id="repo-url"></code>
+      </div>
+    </div>
+
+    <div class="footer">Classic Jailbreak APT Source • GitHub Pages</div>
   </div>
+
   <script>
     var repoUrl = window.location.href.replace(/index\.html$/, '');
     document.getElementById('repo-url').textContent = repoUrl;

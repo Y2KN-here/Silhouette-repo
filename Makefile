@@ -17,7 +17,22 @@ Silhouette_FILES = \
 	src/App/main.m \
 	src/App/SILAppDelegate.m \
 	src/App/SILTheme.m \
-	src/App/SILSpikeViewController.m
+	src/App/SILRootViewController.m \
+	src/App/SILSpikeViewController.m \
+	src/Library/SILModels.m \
+	src/Library/SILLibraryService.m \
+	src/UI/Common/SILSilverChromeView.m \
+	src/UI/Common/SILMiniPlayerBar.m \
+	src/UI/Library/SILAlbumsViewController.m \
+	src/UI/Library/SILAlbumDetailViewController.m \
+	src/UI/Library/SILArtistsViewController.m \
+	src/UI/Library/SILRecentViewController.m \
+	src/UI/CoverFlow/SILCoverFlowViewController.m \
+	src/UI/Playlists/SILPlaylistsViewController.m \
+	src/UI/NowPlaying/SILNowPlayingViewController.m \
+	src/UI/Queue/SILQueueViewController.m \
+	src/UI/Equalizer/SILEqualizerViewController.m \
+	src/UI/Import/SILImportViewController.m
 
 Silhouette_FRAMEWORKS = \
 	UIKit \

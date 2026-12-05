@@ -1,5 +1,5 @@
 #import "SILAppDelegate.h"
-#import "SILSpikeViewController.h"
+#import "SILRootViewController.h"
 #import "SILTheme.h"
 
 @implementation SILAppDelegate
@@ -8,11 +8,8 @@
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     self.window.backgroundColor = [SILTheme canvasBackgroundColor];
 
-    SILSpikeViewController *rootVC = [[SILSpikeViewController alloc] init];
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:rootVC];
-    [SILTheme styleNavigationBar:nav.navigationBar];
-
-    self.window.rootViewController = nav;
+    SILRootViewController *rootVC = [[SILRootViewController alloc] init];
+    self.window.rootViewController = rootVC;
     [self.window makeKeyAndVisible];
     return YES;
 }

@@ -1,0 +1,40 @@
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+#import "Library/SILModels.h"
+
+extern NSString *const SILLibraryDidChangeNotification;
+extern NSString *const SILPlaybackStateDidChangeNotification;
+
+@interface SILLibraryService : NSObject
+
++ (instancetype)sharedService;
+
+@property (readonly, nonatomic) NSArray<SILAlbum *> *albums;
+@property (readonly, nonatomic) NSArray<SILArtist *> *artists;
+@property (readonly, nonatomic) NSArray<SILTrack *> *tracks;
+@property (readonly, nonatomic) NSArray<SILTrack *> *recentlyPlayedTracks;
+@property (readonly, nonatomic) NSArray<SILPlaylist *> *playlists;
+@property (readonly, nonatomic) NSMutableArray<SILTrack *> *queueTracks;
+
+@property (assign, nonatomic) NSInteger currentQueueIndex;
+@property (assign, nonatomic) BOOL isPlaying;
+@property (assign, nonatomic) NSTimeInterval currentTime;
+@property (assign, nonatomic) BOOL shuffleEnabled;
+@property (assign, nonatomic) NSInteger repeatMode; // 0=Off, 1=All, 2=One
+@property (readonly, nonatomic) BOOL demoModeActive;
+
+- (SILTrack *)currentTrack;
+- (NSArray<SILTrack *> *)tracksForAlbum:(SILAlbum *)album;
+- (NSArray<SILAlbum *> *)albumsForArtist:(SILArtist *)artist;
+- (UIImage *)artworkForHash:(NSString *)artworkHash title:(NSString *)fallbackTitle size:(CGSize)size;
+
+- (void)toggleDemoPreviewTracks:(BOOL)enabled;
+- (void)playTrackAtQueueIndex:(NSInteger)index;
+- (void)playAlbum:(SILAlbum *)album startingAtIndex:(NSInteger)index;
+- (void)togglePlayPause;
+- (void)nextTrack;
+- (void)previousTrack;
+- (void)moveQueueTrackFromIndex:(NSInteger)fromIndex toIndex:(NSInteger)toIndex;
+- (void)createPlaylistNamed:(NSString *)name;
+
+@end
