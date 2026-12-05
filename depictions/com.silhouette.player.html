@@ -2,46 +2,95 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Silhouette — Package Details</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Silhouette — Cydia Depiction</title>
   <style>
+    * { box-sizing: border-box; }
     body {
-      font-family: -apple-system, Helvetica Neue, Arial, sans-serif;
-      background: #f2f3f5;
-      color: #1c1e22;
       margin: 0;
-      padding: 16px;
+      padding: 10px 10px 24px;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      color: #222;
+      background-color: #cbd2d8;
+      background-image: repeating-linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.25) 0px,
+        rgba(255, 255, 255, 0.25) 2px,
+        transparent 2px,
+        transparent 6px
+      );
+      -webkit-text-size-adjust: none;
     }
-    .panel {
-      background: #fcfcfe;
-      border: 1px solid #c7cbd2;
-      border-radius: 12px;
-      padding: 16px;
-      margin-bottom: 14px;
+    .section-title {
+      margin: 12px 10px 6px;
+      font-size: 13px;
+      font-weight: bold;
+      color: #4c566c;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+      text-transform: uppercase;
     }
-    h2 { margin: 0 0 8px 0; font-size: 18px; }
-    ul { margin: 8px 0 0 18px; padding: 0; color: #525864; line-height: 1.5; }
-    p { margin: 0; color: #525864; line-height: 1.5; }
+    .group {
+      background: #fff;
+      border: 1px solid #ababab;
+      border-radius: 10px;
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
+      overflow: hidden;
+    }
+    .row {
+      padding: 11px 13px;
+      border-top: 1px solid #e2e2e2;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .row:first-child { border-top: none; }
+    .kv {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .kv strong { color: #111; }
+    .kv span { color: #4c566c; text-align: right; }
+    ul {
+      margin: 4px 0 0 18px;
+      padding: 0;
+      color: #333;
+    }
+    li { margin-bottom: 4px; }
   </style>
 </head>
 <body>
-  <div class="panel">
-    <h2>Silhouette (Offline FLAC Player)</h2>
-    <p>Native Objective-C / Core Audio music player designed specifically for iPad 2 (A1396) running iOS 9.3.5 (32-bit ARMv7).</p>
+  <div class="section-title">Description</div>
+  <div class="group">
+    <div class="row">
+      Native offline FLAC music player crafted for the <strong>iPad 2 (A1396)</strong> on <strong>iOS 9.3.5</strong>, blending a clean silver Apple Music layout with classic iPod Cover Flow.
+    </div>
+    <div class="row">
+      Installed as a standalone app at <code>/Applications/Silhouette.app</code> — zero Substrate or SpringBoard injection.
+    </div>
   </div>
-  <div class="panel">
-    <h2>Compatibility &amp; Packaging</h2>
-    <ul>
-      <li>Target: iPad 2 (ARMv7), iOS 9.3.5</li>
-      <li>Install path: <code>/Applications/Silhouette.app</code></li>
-      <li>Standalone app — does not inject into SpringBoard or use Substrate</li>
-    </ul>
+
+  <div class="section-title">Compatibility</div>
+  <div class="group">
+    <div class="row kv"><strong>Architecture</strong><span>32-bit ARMv7</span></div>
+    <div class="row kv"><strong>Firmware</strong><span>iOS 9.0 – 9.3.5</span></div>
+    <div class="row kv"><strong>Audio Codec</strong><span>Static libFLAC 1.3.4</span></div>
   </div>
-  <div class="panel">
-    <h2>Changelog</h2>
-    <ul>
-      <li><strong>0.1.0-1:</strong> Phase 1 foundation probe (programmatic silver UI, AUGraph RemoteIO + NBandEQ probe, libFLAC static link hook).</li>
-    </ul>
+
+  <div class="section-title">Version History</div>
+  <div class="group">
+    <div class="row">
+      <strong>0.2.0-1 (Phase 2 — Silver UI Foundation)</strong>
+      <ul>
+        <li>Responsive portrait &amp; landscape Silver UI (sidebar + portrait tab bar).</li>
+        <li>Album Grid, Artist split browser, Cover Flow 3D stage, Now Playing, Queue reordering, Equaliser faders, Playlists, and Import hub.</li>
+      </ul>
+    </div>
+    <div class="row">
+      <strong>0.1.0-1 (Phase 1 — Foundation Probe)</strong>
+      <ul>
+        <li>Verified ARMv7 Mach-O build, static libFLAC 1.3.4 link, and AUGraph RemoteIO + NBandEQ probe.</li>
+      </ul>
+    </div>
   </div>
 </body>
 </html>
