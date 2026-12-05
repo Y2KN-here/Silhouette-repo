@@ -6,4 +6,5 @@ third_party/prebuilt/
 *.o
 *.dylib
 *.deb
+!cydia-repo/debs/*.deb
 .DS_Store
