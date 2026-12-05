@@ -4,60 +4,97 @@
 @implementation SILTheme
 
 + (UIColor *)canvasBackgroundColor {
-    return [UIColor colorWithRed:0.945 green:0.953 blue:0.965 alpha:1.0]; // #F1F3F6
+    return [UIColor colorWithRed:0.898 green:0.906 blue:0.922 alpha:1.0]; // Classic silver-linen canvas #E5E7EB
 }
 
 + (UIColor *)sidebarBackgroundColor {
-    return [UIColor colorWithRed:0.914 green:0.922 blue:0.937 alpha:1.0]; // #E9EBEF
+    return [UIColor colorWithRed:0.835 green:0.851 blue:0.875 alpha:1.0]; // Brushed aluminum #D5D9DF
 }
 
 + (UIColor *)surfaceColor {
-    return [UIColor colorWithRed:0.992 green:0.994 blue:0.998 alpha:1.0]; // #FDFDFE
+    return [UIColor colorWithRed:0.976 green:0.980 blue:0.988 alpha:1.0]; // #F9FAFC
 }
 
 + (UIColor *)elevatedSilverColor {
-    return [UIColor colorWithRed:0.890 green:0.902 blue:0.918 alpha:1.0]; // #E3E6EA
+    return [UIColor colorWithRed:0.855 green:0.871 blue:0.894 alpha:1.0]; // #DADEE4
 }
 
 + (UIColor *)chromeTopHighlightColor {
-    return [UIColor colorWithWhite:1.0 alpha:0.85];
+    return [UIColor colorWithWhite:1.0 alpha:0.92];
 }
 
 + (UIColor *)hairlineBorderColor {
-    return [UIColor colorWithRed:0.765 green:0.784 blue:0.816 alpha:1.0]; // #C3C8D0
+    return [UIColor colorWithRed:0.659 green:0.682 blue:0.722 alpha:1.0]; // #A8AEB8
+}
+
++ (UIColor *)darkSteelBorderColor {
+    return [UIColor colorWithRed:0.490 green:0.518 blue:0.565 alpha:1.0]; // #7D8490
 }
 
 + (UIColor *)subtleSeparatorColor {
-    return [UIColor colorWithRed:0.847 green:0.863 blue:0.890 alpha:1.0]; // #D8DCE3
+    return [UIColor colorWithRed:0.784 green:0.804 blue:0.835 alpha:1.0]; // #C8CDD5
 }
 
 + (UIColor *)primaryTextColor {
-    return [UIColor colorWithRed:0.098 green:0.106 blue:0.122 alpha:1.0]; // #191B1F
+    return [UIColor colorWithRed:0.110 green:0.122 blue:0.145 alpha:1.0]; // #1C1F25
 }
 
 + (UIColor *)secondaryTextColor {
-    return [UIColor colorWithRed:0.396 green:0.424 blue:0.471 alpha:1.0]; // #656C78
+    return [UIColor colorWithRed:0.329 green:0.357 blue:0.404 alpha:1.0]; // #545B67
 }
 
 + (UIColor *)tertiaryTextColor {
-    return [UIColor colorWithRed:0.557 green:0.584 blue:0.627 alpha:1.0]; // #8E95A0
+    return [UIColor colorWithRed:0.478 green:0.506 blue:0.553 alpha:1.0]; // #7A818D
 }
 
 + (UIColor *)accentColor {
-    return [UIColor colorWithRed:0.000 green:0.478 blue:1.000 alpha:1.0]; // #007AFF
+    return [UIColor colorWithRed:0.118 green:0.396 blue:0.784 alpha:1.0]; // Classic Apple aqua-cobalt #1E65C8
 }
 
 + (UIColor *)selectedRowBackgroundColor {
-    return [UIColor colorWithRed:0.000 green:0.478 blue:1.000 alpha:0.11];
+    return [UIColor colorWithRed:0.149 green:0.416 blue:0.808 alpha:0.16];
+}
+
++ (UIImage *)metallicBarBackgroundImageForHeight:(CGFloat)height {
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(4.0, height), YES, 0.0);
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGFloat locs[4] = {0.0, 0.48, 0.50, 1.0};
+    NSArray *colors = @[
+        (id)[UIColor colorWithRed:0.961 green:0.969 blue:0.980 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.863 green:0.878 blue:0.902 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.816 green:0.835 blue:0.867 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.753 green:0.776 blue:0.816 alpha:1.0].CGColor
+    ];
+    CGGradientRef grad = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)colors, locs);
+    CGContextDrawLinearGradient(ctx, grad, CGPointZero, CGPointMake(0.0, height), 0);
+    CGGradientRelease(grad);
+    CGColorSpaceRelease(cs);
+
+    // Bright top bevel + dark steel bottom border
+    CGContextSetFillColorWithColor(ctx, [UIColor colorWithWhite:1.0 alpha:0.9].CGColor);
+    CGContextFillRect(ctx, CGRectMake(0.0, 0.0, 4.0, 1.0));
+    CGContextSetFillColorWithColor(ctx, [self darkSteelBorderColor].CGColor);
+    CGContextFillRect(ctx, CGRectMake(0.0, height - 1.0, 4.0, 1.0));
+
+    UIImage *img = [UIGraphicsGetImageFromCurrentImageContext() resizableImageWithCapInsets:UIEdgeInsetsMake(1, 0, 1, 0)];
+    UIGraphicsEndImageContext();
+    return img;
 }
 
 + (void)styleNavigationBar:(UINavigationBar *)navBar {
     navBar.translucent = NO;
-    navBar.barTintColor = [UIColor colorWithRed:0.957 green:0.961 blue:0.973 alpha:1.0];
+    [navBar setBackgroundImage:[self metallicBarBackgroundImageForHeight:44.0] forBarMetrics:UIBarMetricsDefault];
+    navBar.shadowImage = [[UIImage alloc] init];
     navBar.tintColor = [self accentColor];
+
+    NSShadow *emboss = [[NSShadow alloc] init];
+    emboss.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+    emboss.shadowOffset = CGSizeMake(0.0, 1.0);
     navBar.titleTextAttributes = @{
         NSForegroundColorAttributeName: [self primaryTextColor],
-        NSFontAttributeName: [UIFont systemFontOfSize:18.0 weight:UIFontWeightSemibold]
+        NSFontAttributeName: [UIFont boldSystemFontOfSize:18.0],
+        NSShadowAttributeName: emboss
     };
 }
 
@@ -67,8 +104,8 @@
     view.layer.borderWidth = 1.0;
     view.layer.borderColor = [self hairlineBorderColor].CGColor;
     view.layer.shadowColor = [UIColor blackColor].CGColor;
-    view.layer.shadowOpacity = 0.06f;
-    view.layer.shadowRadius = 8.0f;
+    view.layer.shadowOpacity = 0.14f;
+    view.layer.shadowRadius = 6.0f;
     view.layer.shadowOffset = CGSizeMake(0.0f, 2.0f);
 }
 
@@ -76,35 +113,72 @@
     view.backgroundColor = [self elevatedSilverColor];
     view.layer.cornerRadius = radius;
     view.layer.borderWidth = 1.0;
-    view.layer.borderColor = [self hairlineBorderColor].CGColor;
+    view.layer.borderColor = [self darkSteelBorderColor].CGColor;
     view.layer.shadowColor = [UIColor blackColor].CGColor;
-    view.layer.shadowOpacity = 0.14f;
+    view.layer.shadowOpacity = 0.28f;
     view.layer.shadowRadius = 10.0f;
-    view.layer.shadowOffset = CGSizeMake(0.0f, 4.0f);
+    view.layer.shadowOffset = CGSizeMake(0.0f, 5.0f);
+}
+
++ (void)applyGlossySilverButton:(UIButton *)button cornerRadius:(CGFloat)radius {
+    button.layer.cornerRadius = radius;
+    button.layer.borderWidth = 1.0;
+    button.layer.borderColor = [self darkSteelBorderColor].CGColor;
+    button.layer.shadowColor = [UIColor blackColor].CGColor;
+    button.layer.shadowOpacity = 0.14f;
+    button.layer.shadowRadius = 2.0f;
+    button.layer.shadowOffset = CGSizeMake(0.0f, 1.0f);
+    button.backgroundColor = [UIColor colorWithRed:0.933 green:0.945 blue:0.961 alpha:1.0];
+}
+
++ (void)applyGlossyAccentButton:(UIButton *)button accentColor:(UIColor *)accent cornerRadius:(CGFloat)radius {
+    button.layer.cornerRadius = radius;
+    button.layer.borderWidth = 1.0;
+    button.layer.borderColor = [UIColor colorWithWhite:0.0 alpha:0.25].CGColor;
+    button.layer.shadowColor = [UIColor blackColor].CGColor;
+    button.layer.shadowOpacity = 0.20f;
+    button.layer.shadowRadius = 3.0f;
+    button.layer.shadowOffset = CGSizeMake(0.0f, 1.5f);
+    button.backgroundColor = accent ?: [self accentColor];
+}
+
++ (void)applyEmbossedLabelStyle:(UILabel *)label {
+    label.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+    label.shadowOffset = CGSizeMake(0.0, 1.0);
 }
 
 + (CAGradientLayer *)silverHeaderGradientWithBounds:(CGRect)bounds {
     CAGradientLayer *layer = [CAGradientLayer layer];
     layer.frame = bounds;
     layer.colors = @[
-        (id)[UIColor colorWithRed:0.992 green:0.994 blue:0.998 alpha:1.0].CGColor,
-        (id)[UIColor colorWithRed:0.902 green:0.914 blue:0.933 alpha:1.0].CGColor
+        (id)[UIColor colorWithRed:0.973 green:0.980 blue:0.988 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.875 green:0.890 blue:0.914 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.824 green:0.843 blue:0.875 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.765 green:0.788 blue:0.824 alpha:1.0].CGColor
     ];
+    layer.locations = @[@0.0, @0.49, @0.51, @1.0];
     layer.startPoint = CGPointMake(0.5, 0.0);
     layer.endPoint = CGPointMake(0.5, 1.0);
     return layer;
 }
 
-+ (CAGradientLayer *)silverSidebarGradientWithBounds:(CGRect)bounds {
++ (CAGradientLayer *)brushedAluminumGradientWithBounds:(CGRect)bounds {
     CAGradientLayer *layer = [CAGradientLayer layer];
     layer.frame = bounds;
     layer.colors = @[
-        (id)[UIColor colorWithRed:0.945 green:0.953 blue:0.965 alpha:1.0].CGColor,
-        (id)[UIColor colorWithRed:0.886 green:0.898 blue:0.918 alpha:1.0].CGColor
+        (id)[UIColor colorWithRed:0.922 green:0.933 blue:0.949 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.835 green:0.851 blue:0.878 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.875 green:0.886 blue:0.910 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.796 green:0.816 blue:0.847 alpha:1.0].CGColor
     ];
+    layer.locations = @[@0.0, @0.38, @0.68, @1.0];
     layer.startPoint = CGPointMake(0.0, 0.0);
     layer.endPoint = CGPointMake(0.0, 1.0);
     return layer;
+}
+
++ (CAGradientLayer *)silverSidebarGradientWithBounds:(CGRect)bounds {
+    return [self brushedAluminumGradientWithBounds:bounds];
 }
 
 + (UIImage *)placeholderArtworkForTitle:(NSString *)title size:(CGSize)size {
@@ -112,40 +186,72 @@
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         cache = [[NSCache alloc] init];
-        cache.countLimit = 16;
+        cache.countLimit = 24;
     });
 
-    NSString *initial = title.length > 0 ? [[title substringToIndex:1] uppercaseString] : @"♪";
-    NSString *key = [NSString stringWithFormat:@"%@-%dx%d", initial, (int)size.width, (int)size.height];
+    NSString *key = [NSString stringWithFormat:@"%@-%dx%d", title ?: @"default", (int)size.width, (int)size.height];
     UIImage *cached = [cache objectForKey:key];
     if (cached) {
         return cached;
     }
+
+    // Deterministic rich palette per album title so ambient color extraction visibly shifts per cover
+    NSUInteger hash = [title hash];
+    NSArray *palettes = @[
+        @[[UIColor colorWithRed:0.85 green:0.46 blue:0.18 alpha:1.0], [UIColor colorWithRed:0.45 green:0.16 blue:0.08 alpha:1.0]], // Warm Amber
+        @[[UIColor colorWithRed:0.16 green:0.44 blue:0.82 alpha:1.0], [UIColor colorWithRed:0.07 green:0.19 blue:0.45 alpha:1.0]], // Deep Cobalt
+        @[[UIColor colorWithRed:0.16 green:0.62 blue:0.48 alpha:1.0], [UIColor colorWithRed:0.06 green:0.27 blue:0.23 alpha:1.0]], // Emerald
+        @[[UIColor colorWithRed:0.76 green:0.20 blue:0.28 alpha:1.0], [UIColor colorWithRed:0.34 green:0.07 blue:0.14 alpha:1.0]], // Ruby
+        @[[UIColor colorWithRed:0.49 green:0.30 blue:0.74 alpha:1.0], [UIColor colorWithRed:0.20 green:0.11 blue:0.38 alpha:1.0]], // Royal Violet
+        @[[UIColor colorWithRed:0.66 green:0.48 blue:0.32 alpha:1.0], [UIColor colorWithRed:0.29 green:0.20 blue:0.14 alpha:1.0]]  // Brushed Copper
+    ];
+    NSArray *pair = (title.length > 0 && ![title isEqualToString:@"Idle"])
+        ? palettes[hash % palettes.count]
+        : @[[UIColor colorWithRed:0.84 green:0.86 blue:0.90 alpha:1.0], [UIColor colorWithRed:0.64 green:0.68 blue:0.74 alpha:1.0]];
+
+    UIColor *topColor = pair[0];
+    UIColor *bottomColor = pair[1];
 
     UIGraphicsBeginImageContextWithOptions(size, YES, 1.0);
     CGContextRef ctx = UIGraphicsGetCurrentContext();
 
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     CGFloat locations[2] = {0.0, 1.0};
-    NSArray *colors = @[
-        (id)[UIColor colorWithRed:0.94 green:0.95 blue:0.97 alpha:1.0].CGColor,
-        (id)[UIColor colorWithRed:0.81 green:0.84 blue:0.89 alpha:1.0].CGColor
-    ];
+    NSArray *colors = @[(id)topColor.CGColor, (id)bottomColor.CGColor];
     CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, locations);
-    CGContextDrawLinearGradient(ctx, gradient, CGPointZero, CGPointMake(0, size.height), 0);
+    CGContextDrawLinearGradient(ctx, gradient, CGPointZero, CGPointMake(size.width * 0.4, size.height), 0);
     CGGradientRelease(gradient);
     CGColorSpaceRelease(space);
 
-    // Subtle concentric vinyl/iPod ring motif
-    CGRect ringRect = CGRectInset(CGRectMake(0, 0, size.width, size.height), size.width * 0.16, size.height * 0.16);
-    CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithWhite:1.0 alpha:0.65].CGColor);
-    CGContextSetLineWidth(ctx, MAX(1.5, size.width * 0.015));
-    CGContextStrokeEllipseInRect(ctx, ringRect);
+    // Classic vinyl / iPod glossy specular sheen
+    CGRect outerRing = CGRectInset(CGRectMake(0, 0, size.width, size.height), size.width * 0.14, size.height * 0.14);
+    CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithWhite:1.0 alpha:0.28].CGColor);
+    CGContextSetLineWidth(ctx, MAX(2.0, size.width * 0.02));
+    CGContextStrokeEllipseInRect(ctx, outerRing);
 
-    UIFont *font = [UIFont systemFontOfSize:MAX(16.0, size.width * 0.30) weight:UIFontWeightLight];
+    CGRect innerRing = CGRectInset(CGRectMake(0, 0, size.width, size.height), size.width * 0.34, size.height * 0.34);
+    CGContextSetFillColorWithColor(ctx, [UIColor colorWithWhite:1.0 alpha:0.14].CGColor);
+    CGContextFillEllipseInRect(ctx, innerRing);
+
+    // Top diagonal glass reflection overlay
+    CGContextBeginPath(ctx);
+    CGContextMoveToPoint(ctx, 0, 0);
+    CGContextAddLineToPoint(ctx, size.width, 0);
+    CGContextAddLineToPoint(ctx, size.width, size.height * 0.36);
+    CGContextAddLineToPoint(ctx, 0, size.height * 0.56);
+    CGContextClosePath(ctx);
+    CGContextSetFillColorWithColor(ctx, [UIColor colorWithWhite:1.0 alpha:0.12].CGColor);
+    CGContextFillPath(ctx);
+
+    NSString *initial = title.length > 0 ? [[title substringToIndex:1] uppercaseString] : @"S";
+    UIFont *font = [UIFont boldSystemFontOfSize:MAX(16.0, size.width * 0.28)];
+    NSShadow *sh = [[NSShadow alloc] init];
+    sh.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.35];
+    sh.shadowOffset = CGSizeMake(0, 2);
     NSDictionary *attrs = @{
         NSFontAttributeName: font,
-        NSForegroundColorAttributeName: [UIColor colorWithRed:0.35 green:0.40 blue:0.48 alpha:0.9]
+        NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.92],
+        NSShadowAttributeName: sh
     };
     CGSize textSize = [initial sizeWithAttributes:attrs];
     CGPoint textOrigin = CGPointMake((size.width - textSize.width) * 0.5, (size.height - textSize.height) * 0.5);
@@ -158,6 +264,41 @@
         [cache setObject:result forKey:key];
     }
     return result;
+}
+
++ (UIImage *)reflectionImageForImage:(UIImage *)image heightRatio:(CGFloat)ratio {
+    if (!image) return nil;
+    CGSize srcSize = image.size;
+    CGFloat outH = MAX(16.0, floor(srcSize.height * ratio));
+    CGSize outSize = CGSizeMake(srcSize.width, outH);
+
+    UIGraphicsBeginImageContextWithOptions(outSize, NO, 1.0);
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+
+    // Flip vertically to draw top of reflection right under the album bottom
+    CGContextTranslateCTM(ctx, 0.0, srcSize.height);
+    CGContextScaleCTM(ctx, 1.0, -1.0);
+    CGContextDrawImage(ctx, CGRectMake(0.0, 0.0, srcSize.width, srcSize.height), image.CGImage);
+
+    // Restore CTM and apply destination-in alpha fade mask
+    CGContextSetBlendMode(ctx, kCGBlendModeDestinationIn);
+    CGContextScaleCTM(ctx, 1.0, -1.0);
+    CGContextTranslateCTM(ctx, 0.0, -srcSize.height);
+
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
+    CGFloat locs[2] = {0.0, 1.0};
+    NSArray *alphas = @[
+        (id)[UIColor colorWithWhite:1.0 alpha:0.42].CGColor,
+        (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
+    ];
+    CGGradientRef mask = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)alphas, locs);
+    CGContextDrawLinearGradient(ctx, mask, CGPointZero, CGPointMake(0.0, outH), 0);
+    CGGradientRelease(mask);
+    CGColorSpaceRelease(cs);
+
+    UIImage *reflected = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return reflected;
 }
 
 @end

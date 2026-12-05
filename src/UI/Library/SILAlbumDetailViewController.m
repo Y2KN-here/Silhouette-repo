@@ -1,5 +1,7 @@
 #import "SILAlbumDetailViewController.h"
 #import "App/SILTheme.h"
+#import "App/SILIcons.h"
+#import "App/SILAmbientColor.h"
 #import "Library/SILLibraryService.h"
 #import "Library/SILModels.h"
 
@@ -58,18 +60,29 @@
     UIImageView *artView = [[UIImageView alloc] initWithFrame:artFrame.bounds];
     artView.layer.cornerRadius = 10.0;
     artView.clipsToBounds = YES;
-    artView.image = [[SILLibraryService sharedService] artworkForHash:self.album.artworkHash
-                                                                title:self.album.title
-                                                                 size:CGSizeMake(180, 180)];
+    UIImage *artImg = [[SILLibraryService sharedService] artworkForHash:self.album.artworkHash
+                                                                  title:self.album.title
+                                                                   size:CGSizeMake(180, 180)];
+    artView.image = artImg;
     [artFrame addSubview:artView];
     [header addSubview:artFrame];
+
+    SILAmbientPalette *pal = [SILAmbientColor paletteForImage:artImg];
+    CAGradientLayer *hdrGrad = [CAGradientLayer layer];
+    hdrGrad.frame = header.bounds;
+    hdrGrad.colors = @[
+        (id)[SILTheme surfaceColor].CGColor,
+        (id)[pal.softGlowColor colorWithAlphaComponent:0.55].CGColor
+    ];
+    [header.layer insertSublayer:hdrGrad atIndex:0];
 
     UILabel *titleLbl = [[UILabel alloc] init];
     titleLbl.translatesAutoresizingMaskIntoConstraints = NO;
     titleLbl.text = self.album.title;
-    titleLbl.font = [UIFont systemFontOfSize:24.0 weight:UIFontWeightSemibold];
+    titleLbl.font = [UIFont boldSystemFontOfSize:24.0];
     titleLbl.textColor = [SILTheme primaryTextColor];
     titleLbl.numberOfLines = 2;
+    [SILTheme applyEmbossedLabelStyle:titleLbl];
     [header addSubview:titleLbl];
 
     UILabel *artistLbl = [[UILabel alloc] init];
@@ -78,17 +91,19 @@
                       self.album.artist ?: @"Unknown Artist",
                       (long)self.album.year,
                       (long)self.tracks.count];
-    artistLbl.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightRegular];
+    artistLbl.font = [UIFont systemFontOfSize:14.5];
     artistLbl.textColor = [SILTheme secondaryTextColor];
+    [SILTheme applyEmbossedLabelStyle:artistLbl];
     [header addSubview:artistLbl];
 
     UIButton *playBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     playBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [playBtn setTitle:@"▶  Play Album" forState:UIControlStateNormal];
-    playBtn.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
-    playBtn.backgroundColor = [SILTheme accentColor];
+    [playBtn setImage:[SILIcons icon:SILIconPlay size:14.0 color:[UIColor whiteColor]] forState:UIControlStateNormal];
+    [playBtn setTitle:@"  Play Album" forState:UIControlStateNormal];
+    playBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15.0];
+    playBtn.tintColor = [UIColor whiteColor];
     [playBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    playBtn.layer.cornerRadius = 9.0;
+    [SILTheme applyGlossyAccentButton:playBtn accentColor:pal.primaryTint cornerRadius:9.0];
     [playBtn addTarget:self action:@selector(onPlayAlbum:) forControlEvents:UIControlEventTouchUpInside];
     [header addSubview:playBtn];
 

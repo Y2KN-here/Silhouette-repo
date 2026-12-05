@@ -1,5 +1,7 @@
 #import "SILRootViewController.h"
 #import "App/SILTheme.h"
+#import "App/SILIcons.h"
+#import "App/SILAmbientColor.h"
 #import "Library/SILLibraryService.h"
 #import "UI/Common/SILMiniPlayerBar.h"
 #import "UI/Common/SILSilverChromeView.h"
@@ -41,6 +43,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
 @property (strong, nonatomic) NSArray<NSDictionary *> *sidebarSections;
 @property (assign, nonatomic) SILSectionIndex activeSection;
 @property (strong, nonatomic) NSMutableDictionary<NSNumber *, UIViewController *> *cachedViewControllers;
+@property (strong, nonatomic) UIColor *activeAmbientTint;
 
 @property (strong, nonatomic) NSArray<NSLayoutConstraint *> *landscapeConstraints;
 @property (strong, nonatomic) NSArray<NSLayoutConstraint *> *portraitConstraints;
@@ -56,21 +59,22 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     [super viewDidLoad];
     self.view.backgroundColor = [SILTheme canvasBackgroundColor];
     self.cachedViewControllers = [NSMutableDictionary dictionary];
+    self.activeAmbientTint = [SILTheme accentColor];
 
     self.sidebarSections = @[
         @{@"header": @"LIBRARY", @"items": @[
-            @{@"title": @"Albums", @"icon": @"⊞", @"section": @(SILSectionAlbums)},
-            @{@"title": @"Artists", @"icon": @"♫", @"section": @(SILSectionArtists)},
-            @{@"title": @"Cover Flow", @"icon": @"◫", @"section": @(SILSectionCoverFlow)},
-            @{@"title": @"Recently Played", @"icon": @"◷", @"section": @(SILSectionRecent)}
+            @{@"title": @"Albums", @"icon": @(SILIconAlbums), @"section": @(SILSectionAlbums)},
+            @{@"title": @"Artists", @"icon": @(SILIconArtists), @"section": @(SILSectionArtists)},
+            @{@"title": @"Cover Flow", @"icon": @(SILIconCoverFlow), @"section": @(SILSectionCoverFlow)},
+            @{@"title": @"Recently Played", @"icon": @(SILIconRecent), @"section": @(SILSectionRecent)}
         ]},
         @{@"header": @"COLLECTIONS", @"items": @[
-            @{@"title": @"Playlists", @"icon": @"☰", @"section": @(SILSectionPlaylists)},
-            @{@"title": @"Up Next Queue", @"icon": @"≡", @"section": @(SILSectionQueue)}
+            @{@"title": @"Playlists", @"icon": @(SILIconPlaylists), @"section": @(SILSectionPlaylists)},
+            @{@"title": @"Up Next Queue", @"icon": @(SILIconQueue), @"section": @(SILSectionQueue)}
         ]},
         @{@"header": @"AUDIO & FILES", @"items": @[
-            @{@"title": @"Equaliser", @"icon": @"⫼", @"section": @(SILSectionEqualizer)},
-            @{@"title": @"Import Music", @"icon": @"↓", @"section": @(SILSectionImport)}
+            @{@"title": @"Equaliser", @"icon": @(SILIconEqualizer), @"section": @(SILSectionEqualizer)},
+            @{@"title": @"Import Music", @"icon": @(SILIconImport), @"section": @(SILSectionImport)}
         ]}
     ];
 
@@ -97,15 +101,17 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     _brandLabel = [[UILabel alloc] init];
     _brandLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _brandLabel.text = @"Silhouette";
-    _brandLabel.font = [UIFont systemFontOfSize:22.0 weight:UIFontWeightSemibold];
+    _brandLabel.font = [UIFont boldSystemFontOfSize:22.0];
     _brandLabel.textColor = [SILTheme primaryTextColor];
+    [SILTheme applyEmbossedLabelStyle:_brandLabel];
     [_sidebarContainer addSubview:_brandLabel];
 
     _brandSubLabel = [[UILabel alloc] init];
     _brandSubLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _brandSubLabel.text = @"LOSSLESS FLAC PLAYER";
-    _brandSubLabel.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightSemibold];
+    _brandSubLabel.font = [UIFont boldSystemFontOfSize:10.0];
     _brandSubLabel.textColor = [SILTheme secondaryTextColor];
+    [SILTheme applyEmbossedLabelStyle:_brandSubLabel];
     [_sidebarContainer addSubview:_brandSubLabel];
 
     _sidebarTable = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleGrouped];
@@ -114,12 +120,12 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     _sidebarTable.separatorStyle = UITableViewCellSeparatorStyleNone;
     _sidebarTable.dataSource = self;
     _sidebarTable.delegate = self;
-    _sidebarTable.rowHeight = 40.0;
+    _sidebarTable.rowHeight = 42.0;
     [_sidebarContainer addSubview:_sidebarTable];
 
     _sidebarDivider = [[UIView alloc] init];
     _sidebarDivider.translatesAutoresizingMaskIntoConstraints = NO;
-    _sidebarDivider.backgroundColor = [SILTheme hairlineBorderColor];
+    _sidebarDivider.backgroundColor = [SILTheme darkSteelBorderColor];
     [self.view addSubview:_sidebarDivider];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -130,7 +136,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
         [_brandSubLabel.topAnchor constraintEqualToAnchor:_brandLabel.bottomAnchor constant:2.0],
         [_brandSubLabel.leadingAnchor constraintEqualToAnchor:_brandLabel.leadingAnchor],
 
-        [_sidebarTable.topAnchor constraintEqualToAnchor:_brandSubLabel.bottomAnchor constant:10.0],
+        [_sidebarTable.topAnchor constraintEqualToAnchor:_brandSubLabel.bottomAnchor constant:8.0],
         [_sidebarTable.leadingAnchor constraintEqualToAnchor:_sidebarContainer.leadingAnchor],
         [_sidebarTable.trailingAnchor constraintEqualToAnchor:_sidebarContainer.trailingAnchor],
         [_sidebarTable.bottomAnchor constraintEqualToAnchor:_sidebarContainer.bottomAnchor]
@@ -179,7 +185,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
         btn.translatesAutoresizingMaskIntoConstraints = NO;
         [btn setTitle:t[@"title"] forState:UIControlStateNormal];
-        btn.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+        btn.titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
         btn.tag = [t[@"section"] integerValue];
         [btn addTarget:self action:@selector(onPortraitTabTap:) forControlEvents:UIControlEventTouchUpInside];
         [_portraitTabBar addSubview:btn];
@@ -334,7 +340,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
                                        self.activeSection == SILSectionQueue ||
                                        self.activeSection == SILSectionEqualizer ||
                                        self.activeSection == SILSectionImport));
-        b.tintColor = active ? [SILTheme accentColor] : [SILTheme secondaryTextColor];
+        b.tintColor = active ? self.activeAmbientTint : [SILTheme secondaryTextColor];
     }
 }
 
@@ -375,6 +381,12 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     CGFloat progress = (t && t.duration > 0) ? (CGFloat)(svc.currentTime / t.duration) : 0.0f;
     UIImage *art = t ? [svc artworkForHash:t.artworkHash title:t.album size:CGSizeMake(48, 48)] : nil;
     [self.miniPlayerBar configureWithTrack:t isPlaying:svc.isPlaying progress:progress artwork:art];
+
+    SILAmbientPalette *pal = art ? [SILAmbientColor paletteForImage:art] : [SILAmbientColor defaultSilverPalette];
+    self.activeAmbientTint = pal.primaryTint;
+    self.detailNav.navigationBar.tintColor = pal.primaryTint;
+    [self.sidebarTable reloadData];
+    [self refreshPortraitTabColors];
 }
 
 - (void)miniPlayerDidTapExpand:(id)sender {
@@ -421,12 +433,27 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
 
     NSDictionary *item = self.sidebarSections[indexPath.section][@"items"][indexPath.row];
     SILSectionIndex sec = (SILSectionIndex)[item[@"section"] integerValue];
+    SILIconType iconType = (SILIconType)[item[@"icon"] integerValue];
     BOOL active = (sec == self.activeSection);
 
-    cell.backgroundColor = active ? [SILTheme selectedRowBackgroundColor] : [UIColor clearColor];
-    cell.textLabel.text = [NSString stringWithFormat:@"%@   %@", item[@"icon"], item[@"title"]];
-    cell.textLabel.font = [UIFont systemFontOfSize:15.0 weight:(active ? UIFontWeightSemibold : UIFontWeightRegular)];
-    cell.textLabel.textColor = active ? [SILTheme accentColor] : [SILTheme primaryTextColor];
+    if (active) {
+        cell.backgroundColor = self.activeAmbientTint;
+        cell.textLabel.textColor = [UIColor whiteColor];
+        cell.textLabel.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.35];
+        cell.textLabel.shadowOffset = CGSizeMake(0.0, -1.0);
+        cell.imageView.image = [SILIcons icon:iconType size:17.0 color:[UIColor whiteColor]];
+        cell.imageView.tintColor = [UIColor whiteColor];
+    } else {
+        cell.backgroundColor = [UIColor clearColor];
+        cell.textLabel.textColor = [SILTheme primaryTextColor];
+        cell.textLabel.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+        cell.textLabel.shadowOffset = CGSizeMake(0.0, 1.0);
+        cell.imageView.image = [SILIcons icon:iconType size:17.0 color:[SILTheme secondaryTextColor]];
+        cell.imageView.tintColor = [SILTheme secondaryTextColor];
+    }
+
+    cell.textLabel.text = item[@"title"];
+    cell.textLabel.font = active ? [UIFont boldSystemFontOfSize:15.0] : [UIFont systemFontOfSize:15.0];
     return cell;
 }
 

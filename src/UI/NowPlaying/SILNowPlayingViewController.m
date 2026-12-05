@@ -1,5 +1,7 @@
 #import "SILNowPlayingViewController.h"
 #import "App/SILTheme.h"
+#import "App/SILIcons.h"
+#import "App/SILAmbientColor.h"
 #import "Library/SILLibraryService.h"
 #import "Library/SILModels.h"
 #import <MediaPlayer/MediaPlayer.h>
@@ -9,6 +11,7 @@
 @property (strong, nonatomic) UIButton *dismissButton;
 @property (strong, nonatomic) UIView *artworkFrame;
 @property (strong, nonatomic) UIImageView *artworkView;
+@property (strong, nonatomic) UIImageView *reflectionView;
 @property (strong, nonatomic) UIView *controlsContainer;
 
 @property (strong, nonatomic) UILabel *titleLabel;
@@ -19,6 +22,8 @@
 @property (strong, nonatomic) UILabel *elapsedLabel;
 @property (strong, nonatomic) UILabel *remainingLabel;
 
+@property (strong, nonatomic) UIView *transportDock;
+@property (strong, nonatomic) CAGradientLayer *dockGradient;
 @property (strong, nonatomic) UIButton *shuffleButton;
 @property (strong, nonatomic) UIButton *prevButton;
 @property (strong, nonatomic) UIButton *playPauseButton;
@@ -31,6 +36,7 @@
 
 @property (strong, nonatomic) NSArray<NSLayoutConstraint *> *portraitConstraints;
 @property (strong, nonatomic) NSArray<NSLayoutConstraint *> *landscapeConstraints;
+@property (strong, nonatomic) SILAmbientPalette *currentPalette;
 @end
 
 @implementation SILNowPlayingViewController
@@ -42,12 +48,15 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = [SILTheme canvasBackgroundColor];
+    self.currentPalette = [SILAmbientColor defaultSilverPalette];
 
     _bgGradient = [CAGradientLayer layer];
     _bgGradient.colors = @[
-        (id)[UIColor colorWithRed:0.985 green:0.988 blue:0.994 alpha:1.0].CGColor,
-        (id)[UIColor colorWithRed:0.910 green:0.922 blue:0.941 alpha:1.0].CGColor
+        (id)[SILTheme surfaceColor].CGColor,
+        (id)self.currentPalette.softGlowColor.CGColor,
+        (id)self.currentPalette.deepAmbientColor.CGColor
     ];
+    _bgGradient.locations = @[@0.0, @0.55, @1.0];
     [self.view.layer insertSublayer:_bgGradient atIndex:0];
 
     [self buildUI];
@@ -58,23 +67,31 @@
 - (void)buildUI {
     _dismissButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _dismissButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [_dismissButton setTitle:@"▾  Done" forState:UIControlStateNormal];
-    _dismissButton.titleLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
-    _dismissButton.tintColor = [SILTheme accentColor];
+    [_dismissButton setImage:[SILIcons icon:SILIconChevronDown size:16.0 color:[SILTheme primaryTextColor]] forState:UIControlStateNormal];
+    [_dismissButton setTitle:@"  Done" forState:UIControlStateNormal];
+    _dismissButton.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
+    _dismissButton.tintColor = [SILTheme primaryTextColor];
+    [SILTheme applyGlossySilverButton:_dismissButton cornerRadius:8.0];
     [_dismissButton addTarget:self action:@selector(onDismiss:) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:_dismissButton];
 
     _artworkFrame = [[UIView alloc] init];
     _artworkFrame.translatesAutoresizingMaskIntoConstraints = NO;
-    [SILTheme applyArtworkFrameStyleToView:_artworkFrame cornerRadius:14.0];
+    [SILTheme applyArtworkFrameStyleToView:_artworkFrame cornerRadius:10.0];
     [self.view addSubview:_artworkFrame];
 
     _artworkView = [[UIImageView alloc] init];
     _artworkView.translatesAutoresizingMaskIntoConstraints = NO;
     _artworkView.contentMode = UIViewContentModeScaleAspectFill;
     _artworkView.clipsToBounds = YES;
-    _artworkView.layer.cornerRadius = 14.0;
+    _artworkView.layer.cornerRadius = 10.0;
     [_artworkFrame addSubview:_artworkView];
+
+    _reflectionView = [[UIImageView alloc] init];
+    _reflectionView.translatesAutoresizingMaskIntoConstraints = NO;
+    _reflectionView.contentMode = UIViewContentModeScaleToFill;
+    _reflectionView.clipsToBounds = YES;
+    [self.view addSubview:_reflectionView];
 
     _controlsContainer = [[UIView alloc] init];
     _controlsContainer.translatesAutoresizingMaskIntoConstraints = NO;
@@ -82,28 +99,30 @@
 
     _titleLabel = [[UILabel alloc] init];
     _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _titleLabel.font = [UIFont systemFontOfSize:24.0 weight:UIFontWeightSemibold];
+    _titleLabel.font = [UIFont boldSystemFontOfSize:24.0];
     _titleLabel.textColor = [SILTheme primaryTextColor];
     _titleLabel.textAlignment = NSTextAlignmentCenter;
+    [SILTheme applyEmbossedLabelStyle:_titleLabel];
     [_controlsContainer addSubview:_titleLabel];
 
     _artistAlbumLabel = [[UILabel alloc] init];
     _artistAlbumLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _artistAlbumLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightRegular];
+    _artistAlbumLabel.font = [UIFont systemFontOfSize:15.5];
     _artistAlbumLabel.textColor = [SILTheme secondaryTextColor];
     _artistAlbumLabel.textAlignment = NSTextAlignmentCenter;
+    [SILTheme applyEmbossedLabelStyle:_artistAlbumLabel];
     [_controlsContainer addSubview:_artistAlbumLabel];
 
     _formatBadge = [[UILabel alloc] init];
     _formatBadge.translatesAutoresizingMaskIntoConstraints = NO;
-    _formatBadge.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+    _formatBadge.font = [UIFont boldSystemFontOfSize:11.5];
     _formatBadge.textColor = [SILTheme secondaryTextColor];
-    _formatBadge.backgroundColor = [SILTheme elevatedSilverColor];
+    _formatBadge.backgroundColor = [SILTheme surfaceColor];
     _formatBadge.textAlignment = NSTextAlignmentCenter;
     _formatBadge.layer.cornerRadius = 6.0;
     _formatBadge.layer.masksToBounds = YES;
     _formatBadge.layer.borderWidth = 1.0;
-    _formatBadge.layer.borderColor = [SILTheme hairlineBorderColor].CGColor;
+    _formatBadge.layer.borderColor = [SILTheme darkSteelBorderColor].CGColor;
     [_controlsContainer addSubview:_formatBadge];
 
     _scrubber = [[UISlider alloc] init];
@@ -114,32 +133,40 @@
 
     _elapsedLabel = [[UILabel alloc] init];
     _elapsedLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _elapsedLabel.font = [UIFont systemFontOfSize:12.0];
+    _elapsedLabel.font = [UIFont boldSystemFontOfSize:12.0];
     _elapsedLabel.textColor = [SILTheme secondaryTextColor];
+    [SILTheme applyEmbossedLabelStyle:_elapsedLabel];
     [_controlsContainer addSubview:_elapsedLabel];
 
     _remainingLabel = [[UILabel alloc] init];
     _remainingLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _remainingLabel.font = [UIFont systemFontOfSize:12.0];
+    _remainingLabel.font = [UIFont boldSystemFontOfSize:12.0];
     _remainingLabel.textColor = [SILTheme secondaryTextColor];
     _remainingLabel.textAlignment = NSTextAlignmentRight;
+    [SILTheme applyEmbossedLabelStyle:_remainingLabel];
     [_controlsContainer addSubview:_remainingLabel];
 
-    _shuffleButton = [self makeIconButton:@"⇄" size:17.0 action:@selector(onToggleShuffle:)];
-    _prevButton = [self makeIconButton:@"◀◀" size:22.0 action:@selector(onPrev:)];
-    _playPauseButton = [self makeIconButton:@"▶" size:32.0 action:@selector(onPlayPause:)];
-    _playPauseButton.backgroundColor = [SILTheme surfaceColor];
-    _playPauseButton.layer.cornerRadius = 34.0;
-    _playPauseButton.layer.borderWidth = 1.0;
-    _playPauseButton.layer.borderColor = [SILTheme hairlineBorderColor].CGColor;
-    _nextButton = [self makeIconButton:@"▶▶" size:22.0 action:@selector(onNext:)];
-    _repeatButton = [self makeIconButton:@"↻" size:18.0 action:@selector(onToggleRepeat:)];
+    // Brushed metallic transport dock
+    _transportDock = [[UIView alloc] init];
+    _transportDock.translatesAutoresizingMaskIntoConstraints = NO;
+    [SILTheme applySilverCardStyleToView:_transportDock cornerRadius:16.0];
+    _dockGradient = [SILTheme silverHeaderGradientWithBounds:CGRectZero];
+    _dockGradient.cornerRadius = 16.0;
+    [_transportDock.layer insertSublayer:_dockGradient atIndex:0];
+    [_controlsContainer addSubview:_transportDock];
 
-    [_controlsContainer addSubview:_shuffleButton];
-    [_controlsContainer addSubview:_prevButton];
-    [_controlsContainer addSubview:_playPauseButton];
-    [_controlsContainer addSubview:_nextButton];
-    [_controlsContainer addSubview:_repeatButton];
+    _shuffleButton = [self makeIconButton:SILIconShuffle size:20.0 action:@selector(onToggleShuffle:)];
+    _prevButton = [self makeIconButton:SILIconPrevious size:24.0 action:@selector(onPrev:)];
+    _playPauseButton = [self makeIconButton:SILIconPlay size:28.0 action:@selector(onPlayPause:)];
+    [SILTheme applyGlossySilverButton:_playPauseButton cornerRadius:28.0];
+    _nextButton = [self makeIconButton:SILIconNext size:24.0 action:@selector(onNext:)];
+    _repeatButton = [self makeIconButton:SILIconRepeat size:20.0 action:@selector(onToggleRepeat:)];
+
+    [_transportDock addSubview:_shuffleButton];
+    [_transportDock addSubview:_prevButton];
+    [_transportDock addSubview:_playPauseButton];
+    [_transportDock addSubview:_nextButton];
+    [_transportDock addSubview:_repeatButton];
 
     _volumeView = [[MPVolumeView alloc] init];
     _volumeView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -147,20 +174,27 @@
     _volumeView.tintColor = [SILTheme accentColor];
     [_controlsContainer addSubview:_volumeView];
 
-    _eqButton = [self makePillButton:@"Equaliser" action:@selector(onOpenEQ:)];
-    _queueButton = [self makePillButton:@"Up Next Queue" action:@selector(onOpenQueueTap:)];
+    _eqButton = [self makePillButton:@"Equaliser" icon:SILIconEqualizer action:@selector(onOpenEQ:)];
+    _queueButton = [self makePillButton:@"Up Next Queue" icon:SILIconQueue action:@selector(onOpenQueueTap:)];
     [_controlsContainer addSubview:_eqButton];
     [_controlsContainer addSubview:_queueButton];
 
     [NSLayoutConstraint activateConstraints:@[
         [_dismissButton.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor constant:12.0],
         [_dismissButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24.0],
+        [_dismissButton.widthAnchor constraintEqualToConstant:92.0],
+        [_dismissButton.heightAnchor constraintEqualToConstant:34.0],
 
         [_artworkView.topAnchor constraintEqualToAnchor:_artworkFrame.topAnchor],
         [_artworkView.leadingAnchor constraintEqualToAnchor:_artworkFrame.leadingAnchor],
         [_artworkView.trailingAnchor constraintEqualToAnchor:_artworkFrame.trailingAnchor],
         [_artworkView.bottomAnchor constraintEqualToAnchor:_artworkFrame.bottomAnchor],
         [_artworkFrame.widthAnchor constraintEqualToAnchor:_artworkFrame.heightAnchor],
+
+        [_reflectionView.topAnchor constraintEqualToAnchor:_artworkFrame.bottomAnchor constant:3.0],
+        [_reflectionView.leadingAnchor constraintEqualToAnchor:_artworkFrame.leadingAnchor],
+        [_reflectionView.trailingAnchor constraintEqualToAnchor:_artworkFrame.trailingAnchor],
+        [_reflectionView.heightAnchor constraintEqualToAnchor:_artworkFrame.heightAnchor multiplier:0.24],
 
         [_titleLabel.topAnchor constraintEqualToAnchor:_controlsContainer.topAnchor],
         [_titleLabel.leadingAnchor constraintEqualToAnchor:_controlsContainer.leadingAnchor],
@@ -175,7 +209,7 @@
         [_formatBadge.widthAnchor constraintGreaterThanOrEqualToConstant:88.0],
         [_formatBadge.heightAnchor constraintEqualToConstant:24.0],
 
-        [_scrubber.topAnchor constraintEqualToAnchor:_formatBadge.bottomAnchor constant:22.0],
+        [_scrubber.topAnchor constraintEqualToAnchor:_formatBadge.bottomAnchor constant:20.0],
         [_scrubber.leadingAnchor constraintEqualToAnchor:_controlsContainer.leadingAnchor],
         [_scrubber.trailingAnchor constraintEqualToAnchor:_controlsContainer.trailingAnchor],
 
@@ -184,32 +218,37 @@
         [_remainingLabel.topAnchor constraintEqualToAnchor:_scrubber.bottomAnchor constant:4.0],
         [_remainingLabel.trailingAnchor constraintEqualToAnchor:_scrubber.trailingAnchor],
 
-        [_playPauseButton.topAnchor constraintEqualToAnchor:_elapsedLabel.bottomAnchor constant:20.0],
-        [_playPauseButton.centerXAnchor constraintEqualToAnchor:_controlsContainer.centerXAnchor],
-        [_playPauseButton.widthAnchor constraintEqualToConstant:68.0],
-        [_playPauseButton.heightAnchor constraintEqualToConstant:68.0],
+        [_transportDock.topAnchor constraintEqualToAnchor:_elapsedLabel.bottomAnchor constant:18.0],
+        [_transportDock.leadingAnchor constraintEqualToAnchor:_controlsContainer.leadingAnchor],
+        [_transportDock.trailingAnchor constraintEqualToAnchor:_controlsContainer.trailingAnchor],
+        [_transportDock.heightAnchor constraintEqualToConstant:76.0],
 
-        [_prevButton.centerYAnchor constraintEqualToAnchor:_playPauseButton.centerYAnchor],
+        [_playPauseButton.centerYAnchor constraintEqualToAnchor:_transportDock.centerYAnchor],
+        [_playPauseButton.centerXAnchor constraintEqualToAnchor:_transportDock.centerXAnchor],
+        [_playPauseButton.widthAnchor constraintEqualToConstant:56.0],
+        [_playPauseButton.heightAnchor constraintEqualToConstant:56.0],
+
+        [_prevButton.centerYAnchor constraintEqualToAnchor:_transportDock.centerYAnchor],
         [_prevButton.trailingAnchor constraintEqualToAnchor:_playPauseButton.leadingAnchor constant:-28.0],
-        [_prevButton.widthAnchor constraintEqualToConstant:48.0],
-        [_prevButton.heightAnchor constraintEqualToConstant:48.0],
+        [_prevButton.widthAnchor constraintEqualToConstant:44.0],
+        [_prevButton.heightAnchor constraintEqualToConstant:44.0],
 
-        [_nextButton.centerYAnchor constraintEqualToAnchor:_playPauseButton.centerYAnchor],
+        [_nextButton.centerYAnchor constraintEqualToAnchor:_transportDock.centerYAnchor],
         [_nextButton.leadingAnchor constraintEqualToAnchor:_playPauseButton.trailingAnchor constant:28.0],
-        [_nextButton.widthAnchor constraintEqualToConstant:48.0],
-        [_nextButton.heightAnchor constraintEqualToConstant:48.0],
+        [_nextButton.widthAnchor constraintEqualToConstant:44.0],
+        [_nextButton.heightAnchor constraintEqualToConstant:44.0],
 
-        [_shuffleButton.centerYAnchor constraintEqualToAnchor:_playPauseButton.centerYAnchor],
-        [_shuffleButton.trailingAnchor constraintEqualToAnchor:_prevButton.leadingAnchor constant:-22.0],
-        [_shuffleButton.widthAnchor constraintEqualToConstant:40.0],
-        [_shuffleButton.heightAnchor constraintEqualToConstant:40.0],
+        [_shuffleButton.centerYAnchor constraintEqualToAnchor:_transportDock.centerYAnchor],
+        [_shuffleButton.trailingAnchor constraintEqualToAnchor:_prevButton.leadingAnchor constant:-24.0],
+        [_shuffleButton.widthAnchor constraintEqualToConstant:36.0],
+        [_shuffleButton.heightAnchor constraintEqualToConstant:36.0],
 
-        [_repeatButton.centerYAnchor constraintEqualToAnchor:_playPauseButton.centerYAnchor],
-        [_repeatButton.leadingAnchor constraintEqualToAnchor:_nextButton.trailingAnchor constant:22.0],
-        [_repeatButton.widthAnchor constraintEqualToConstant:40.0],
-        [_repeatButton.heightAnchor constraintEqualToConstant:40.0],
+        [_repeatButton.centerYAnchor constraintEqualToAnchor:_transportDock.centerYAnchor],
+        [_repeatButton.leadingAnchor constraintEqualToAnchor:_nextButton.trailingAnchor constant:24.0],
+        [_repeatButton.widthAnchor constraintEqualToConstant:36.0],
+        [_repeatButton.heightAnchor constraintEqualToConstant:36.0],
 
-        [_volumeView.topAnchor constraintEqualToAnchor:_playPauseButton.bottomAnchor constant:24.0],
+        [_volumeView.topAnchor constraintEqualToAnchor:_transportDock.bottomAnchor constant:22.0],
         [_volumeView.leadingAnchor constraintEqualToAnchor:_controlsContainer.leadingAnchor],
         [_volumeView.trailingAnchor constraintEqualToAnchor:_controlsContainer.trailingAnchor],
         [_volumeView.heightAnchor constraintEqualToConstant:34.0],
@@ -227,49 +266,46 @@
     ]];
 
     self.portraitConstraints = @[
-        [_artworkFrame.topAnchor constraintEqualToAnchor:_dismissButton.bottomAnchor constant:18.0],
+        [_artworkFrame.topAnchor constraintEqualToAnchor:_dismissButton.bottomAnchor constant:14.0],
         [_artworkFrame.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [_artworkFrame.widthAnchor constraintLessThanOrEqualToConstant:420.0],
-        [_artworkFrame.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.56],
+        [_artworkFrame.widthAnchor constraintLessThanOrEqualToConstant:360.0],
+        [_artworkFrame.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.48],
 
-        [_controlsContainer.topAnchor constraintEqualToAnchor:_artworkFrame.bottomAnchor constant:28.0],
+        [_controlsContainer.topAnchor constraintEqualToAnchor:_artworkFrame.bottomAnchor constant:78.0],
         [_controlsContainer.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [_controlsContainer.widthAnchor constraintEqualToConstant:520.0]
     ];
 
     self.landscapeConstraints = @[
-        [_artworkFrame.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:8.0],
-        [_artworkFrame.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:56.0],
-        [_artworkFrame.widthAnchor constraintEqualToConstant:390.0],
+        [_artworkFrame.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-22.0],
+        [_artworkFrame.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:54.0],
+        [_artworkFrame.widthAnchor constraintEqualToConstant:360.0],
 
-        [_controlsContainer.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:8.0],
-        [_controlsContainer.leadingAnchor constraintEqualToAnchor:_artworkFrame.trailingAnchor constant:48.0],
-        [_controlsContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-56.0]
+        [_controlsContainer.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:10.0],
+        [_controlsContainer.leadingAnchor constraintEqualToAnchor:_artworkFrame.trailingAnchor constant:44.0],
+        [_controlsContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-54.0]
     ];
 
     [self updateOrientationConstraints];
 }
 
-- (UIButton *)makeIconButton:(NSString *)title size:(CGFloat)size action:(SEL)sel {
+- (UIButton *)makeIconButton:(SILIconType)type size:(CGFloat)size action:(SEL)sel {
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
     btn.translatesAutoresizingMaskIntoConstraints = NO;
-    [btn setTitle:title forState:UIControlStateNormal];
-    btn.titleLabel.font = [UIFont systemFontOfSize:size weight:UIFontWeightSemibold];
+    [btn setImage:[SILIcons icon:type size:size color:[SILTheme primaryTextColor]] forState:UIControlStateNormal];
     btn.tintColor = [SILTheme primaryTextColor];
     [btn addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
     return btn;
 }
 
-- (UIButton *)makePillButton:(NSString *)title action:(SEL)sel {
+- (UIButton *)makePillButton:(NSString *)title icon:(SILIconType)icon action:(SEL)sel {
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
     btn.translatesAutoresizingMaskIntoConstraints = NO;
-    [btn setTitle:title forState:UIControlStateNormal];
-    btn.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    [btn setImage:[SILIcons icon:icon size:15.0 color:[SILTheme accentColor]] forState:UIControlStateNormal];
+    [btn setTitle:[NSString stringWithFormat:@"  %@", title] forState:UIControlStateNormal];
+    btn.titleLabel.font = [UIFont boldSystemFontOfSize:13.5];
     btn.tintColor = [SILTheme accentColor];
-    btn.backgroundColor = [SILTheme surfaceColor];
-    btn.layer.cornerRadius = 9.0;
-    btn.layer.borderWidth = 1.0;
-    btn.layer.borderColor = [SILTheme hairlineBorderColor].CGColor;
+    [SILTheme applyGlossySilverButton:btn cornerRadius:9.0];
     [btn addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
     return btn;
 }
@@ -277,8 +313,9 @@
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     self.bgGradient.frame = self.view.bounds;
+    self.dockGradient.frame = self.transportDock.bounds;
     [self updateOrientationConstraints];
-    self.artworkFrame.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.artworkFrame.bounds cornerRadius:14.0].CGPath;
+    self.artworkFrame.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.artworkFrame.bounds cornerRadius:10.0].CGPath;
 }
 
 - (void)updateOrientationConstraints {
@@ -295,11 +332,32 @@
 - (void)refreshState {
     SILLibraryService *svc = [SILLibraryService sharedService];
     SILTrack *t = [svc currentTrack];
+    UIImage *art = t
+        ? [svc artworkForHash:t.artworkHash title:t.album size:CGSizeMake(380, 380)]
+        : [SILTheme placeholderArtworkForTitle:@"Idle" size:CGSizeMake(380, 380)];
+
+    self.artworkView.image = art;
+    self.reflectionView.image = [SILTheme reflectionImageForImage:art heightRatio:0.24];
+
+    SILAmbientPalette *palette = t ? [SILAmbientColor paletteForImage:art] : [SILAmbientColor defaultSilverPalette];
+    self.currentPalette = palette;
+
+    CABasicAnimation *colorAnim = [CABasicAnimation animationWithKeyPath:@"colors"];
+    colorAnim.duration = 0.55;
+    NSArray *newColors = @[
+        (id)[SILTheme surfaceColor].CGColor,
+        (id)palette.softGlowColor.CGColor,
+        (id)palette.deepAmbientColor.CGColor
+    ];
+    colorAnim.fromValue = self.bgGradient.colors;
+    colorAnim.toValue = newColors;
+    self.bgGradient.colors = newColors;
+    [self.bgGradient addAnimation:colorAnim forKey:@"ambientBg"];
+
     if (t) {
         self.titleLabel.text = t.title;
-        self.artistAlbumLabel.text = [NSString stringWithFormat:@"%@ — %@", t.artist ?: @"Unknown", t.album ?: @"Unknown"];
+        self.artistAlbumLabel.text = [NSString stringWithFormat:@"%@ - %@", t.artist ?: @"Unknown", t.album ?: @"Unknown"];
         self.formatBadge.text = [NSString stringWithFormat:@"  %@  ", [t audioFormatBadge]];
-        self.artworkView.image = [svc artworkForHash:t.artworkHash title:t.album size:CGSizeMake(420, 420)];
         CGFloat ratio = (t.duration > 0) ? (CGFloat)(svc.currentTime / t.duration) : 0.0f;
         self.scrubber.value = MAX(0.0f, MIN(1.0f, ratio));
         self.elapsedLabel.text = [self formatSeconds:svc.currentTime];
@@ -308,15 +366,21 @@
         self.titleLabel.text = @"Silhouette";
         self.artistAlbumLabel.text = @"Select an album to begin playback";
         self.formatBadge.text = @"  FLAC  ";
-        self.artworkView.image = [SILTheme placeholderArtworkForTitle:@"♪" size:CGSizeMake(420, 420)];
         self.scrubber.value = 0.0f;
         self.elapsedLabel.text = @"0:00";
         self.remainingLabel.text = @"-0:00";
     }
 
-    [self.playPauseButton setTitle:(svc.isPlaying ? @"❚❚" : @"▶") forState:UIControlStateNormal];
-    self.shuffleButton.tintColor = svc.shuffleEnabled ? [SILTheme accentColor] : [SILTheme secondaryTextColor];
-    self.repeatButton.tintColor = (svc.repeatMode > 0) ? [SILTheme accentColor] : [SILTheme secondaryTextColor];
+    UIImage *ppImg = [SILIcons icon:(svc.isPlaying ? SILIconPause : SILIconPlay) size:24.0 color:palette.primaryTint];
+    [self.playPauseButton setImage:ppImg forState:UIControlStateNormal];
+    self.playPauseButton.tintColor = palette.primaryTint;
+    self.scrubber.tintColor = palette.primaryTint;
+    self.volumeView.tintColor = palette.primaryTint;
+    self.eqButton.tintColor = palette.primaryTint;
+    self.queueButton.tintColor = palette.primaryTint;
+
+    self.shuffleButton.tintColor = svc.shuffleEnabled ? palette.primaryTint : [SILTheme secondaryTextColor];
+    self.repeatButton.tintColor = (svc.repeatMode > 0) ? palette.primaryTint : [SILTheme secondaryTextColor];
 }
 
 - (NSString *)formatSeconds:(NSTimeInterval)sec {

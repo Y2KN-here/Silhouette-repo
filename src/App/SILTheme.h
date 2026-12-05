@@ -8,6 +8,7 @@
 + (UIColor *)elevatedSilverColor;
 + (UIColor *)chromeTopHighlightColor;
 + (UIColor *)hairlineBorderColor;
++ (UIColor *)darkSteelBorderColor;
 + (UIColor *)subtleSeparatorColor;
 + (UIColor *)primaryTextColor;
 + (UIColor *)secondaryTextColor;
@@ -18,8 +19,14 @@
 + (void)styleNavigationBar:(UINavigationBar *)navBar;
 + (void)applySilverCardStyleToView:(UIView *)view cornerRadius:(CGFloat)radius;
 + (void)applyArtworkFrameStyleToView:(UIView *)view cornerRadius:(CGFloat)radius;
++ (void)applyGlossySilverButton:(UIButton *)button cornerRadius:(CGFloat)radius;
++ (void)applyGlossyAccentButton:(UIButton *)button accentColor:(UIColor *)accent cornerRadius:(CGFloat)radius;
++ (void)applyEmbossedLabelStyle:(UILabel *)label;
+
 + (CAGradientLayer *)silverHeaderGradientWithBounds:(CGRect)bounds;
++ (CAGradientLayer *)brushedAluminumGradientWithBounds:(CGRect)bounds;
 + (CAGradientLayer *)silverSidebarGradientWithBounds:(CGRect)bounds;
 + (UIImage *)placeholderArtworkForTitle:(NSString *)title size:(CGSize)size;
++ (UIImage *)reflectionImageForImage:(UIImage *)image heightRatio:(CGFloat)ratio;
 
 @end

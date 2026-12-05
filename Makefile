@@ -17,6 +17,8 @@ Silhouette_FILES = \
 	src/App/main.m \
 	src/App/SILAppDelegate.m \
 	src/App/SILTheme.m \
+	src/App/SILIcons.m \
+	src/App/SILAmbientColor.m \
 	src/App/SILRootViewController.m \
 	src/App/SILSpikeViewController.m \
 	src/Library/SILModels.m \

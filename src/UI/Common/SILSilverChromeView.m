@@ -20,7 +20,7 @@
         [self.layer insertSublayer:_gradientLayer atIndex:0];
 
         _topBorderLine = [[UIView alloc] init];
-        _topBorderLine.backgroundColor = [SILTheme hairlineBorderColor];
+        _topBorderLine.backgroundColor = [SILTheme darkSteelBorderColor];
         [self addSubview:_topBorderLine];
 
         _topHighlightLine = [[UIView alloc] init];
@@ -28,7 +28,7 @@
         [self addSubview:_topHighlightLine];
 
         _bottomBorderLine = [[UIView alloc] init];
-        _bottomBorderLine.backgroundColor = [SILTheme hairlineBorderColor];
+        _bottomBorderLine.backgroundColor = [SILTheme darkSteelBorderColor];
         [self addSubview:_bottomBorderLine];
     }
     return self;

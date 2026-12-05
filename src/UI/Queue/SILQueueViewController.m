@@ -1,5 +1,6 @@
 #import "SILQueueViewController.h"
 #import "App/SILTheme.h"
+#import "App/SILIcons.h"
 #import "Library/SILLibraryService.h"
 #import "Library/SILModels.h"
 
@@ -87,8 +88,9 @@
     cell.backgroundColor = isCurrent ? [SILTheme selectedRowBackgroundColor] : [SILTheme canvasBackgroundColor];
     cell.textLabel.textColor = isCurrent ? [SILTheme accentColor] : [SILTheme primaryTextColor];
     cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
-    cell.textLabel.text = [NSString stringWithFormat:@"%@%@", isCurrent ? @"▶ " : @"", t.title];
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ — %@  •  %@", t.artist, t.album, [t formattedDuration]];
+    cell.textLabel.text = t.title;
+    cell.imageView.image = isCurrent ? [SILIcons icon:SILIconPlay size:14.0 color:[SILTheme accentColor]] : nil;
+    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ - %@  •  %@", t.artist, t.album, [t formattedDuration]];
     return cell;
 }
 

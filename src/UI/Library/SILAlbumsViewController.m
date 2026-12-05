@@ -146,19 +146,16 @@
     importBtn.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
     importBtn.backgroundColor = [SILTheme accentColor];
     [importBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    importBtn.layer.cornerRadius = 9.0;
+    [SILTheme applyGlossyAccentButton:importBtn accentColor:[SILTheme accentColor] cornerRadius:9.0];
     [importBtn addTarget:self action:@selector(onImportTap:) forControlEvents:UIControlEventTouchUpInside];
     [self.emptyCard addSubview:importBtn];
 
     UIButton *previewBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     previewBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [previewBtn setTitle:@"Load UI Preview Albums" forState:UIControlStateNormal];
-    previewBtn.titleLabel.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightMedium];
+    previewBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
     previewBtn.tintColor = [SILTheme accentColor];
-    previewBtn.backgroundColor = [SILTheme elevatedSilverColor];
-    previewBtn.layer.cornerRadius = 9.0;
-    previewBtn.layer.borderWidth = 1.0;
-    previewBtn.layer.borderColor = [SILTheme hairlineBorderColor].CGColor;
+    [SILTheme applyGlossySilverButton:previewBtn cornerRadius:9.0];
     [previewBtn addTarget:self action:@selector(onPreviewTap:) forControlEvents:UIControlEventTouchUpInside];
     [self.emptyCard addSubview:previewBtn];
 
