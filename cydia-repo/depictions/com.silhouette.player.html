@@ -79,6 +79,12 @@
   <div class="section-title">Version History</div>
   <div class="group">
     <div class="row">
+      <strong>0.6.1-1 (iOS 9.3.5 SQLite Indexing Fix)</strong>
+      <ul>
+        <li>Fixed track indexing &amp; metadata persistence failing on iOS 9.3.5's SQLite 3.8.x (replaced SQLite 3.24+ <code>ON CONFLICT</code> upsert syntax with compatible <code>UPDATE</code> / <code>INSERT</code> and <code>INSERT OR REPLACE</code>).</li>
+      </ul>
+    </div>
+    <div class="row">
       <strong>0.6.0-1 (Multi-Codec Audio, Batch Album/Playlist Import &amp; Star Ratings)</strong>
       <ul>
         <li>Added native Core Audio streaming &amp; gapless playback for MP3, AAC (.aac/.m4a), ALAC (.m4a/.alac), and WAV alongside libFLAC 1.3.4.</li>

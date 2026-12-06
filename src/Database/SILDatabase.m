@@ -157,40 +157,74 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
     __block BOOL ok = NO;
     dispatch_sync(self.dbQueue, ^{
         if (!self.db || track.filePath.length == 0) return;
-        const char *sql =
+
+        // SQLite 3.8 (iOS 9.3.5) does not support ON CONFLICT(...) DO UPDATE (added in 3.24).
+        // Update in place first to preserve id, play_count, last_played, and playlist/queue foreign keys.
+        const char *updSql =
+            "UPDATE tracks SET "
+            "file_size = ?, file_mtime = ?, codec = ?, title = ?, artist = ?, album_artist = ?, "
+            "album = ?, genre = ?, track_number = ?, disc_number = ?, year = ?, "
+            "rating = CASE WHEN ? > 0 THEN ? ELSE rating END, "
+            "duration = ?, sample_rate = ?, bits_per_sample = ?, channels = ?, artwork_hash = ? "
+            "WHERE file_path = ?;";
+        sqlite3_stmt *ustmt = NULL;
+        BOOL updated = NO;
+        if (sqlite3_prepare_v2(self.db, updSql, -1, &ustmt, NULL) == SQLITE_OK) {
+            sqlite3_bind_int64(ustmt, 1, fileSize);
+            sqlite3_bind_double(ustmt, 2, mtime);
+            SILBindText(ustmt, 3, track.codec ?: @"FLAC");
+            SILBindText(ustmt, 4, track.title);
+            SILBindText(ustmt, 5, track.artist);
+            SILBindText(ustmt, 6, track.albumArtist);
+            SILBindText(ustmt, 7, track.album);
+            SILBindText(ustmt, 8, track.genre);
+            sqlite3_bind_int(ustmt, 9, (int)track.trackNumber);
+            sqlite3_bind_int(ustmt, 10, (int)track.discNumber);
+            sqlite3_bind_int(ustmt, 11, (int)track.year);
+            sqlite3_bind_int(ustmt, 12, (int)track.rating);
+            sqlite3_bind_int(ustmt, 13, (int)track.rating);
+            sqlite3_bind_double(ustmt, 14, track.duration);
+            sqlite3_bind_int(ustmt, 15, (int)track.sampleRate);
+            sqlite3_bind_int(ustmt, 16, (int)track.bitsPerSample);
+            sqlite3_bind_int(ustmt, 17, (int)track.channels);
+            SILBindText(ustmt, 18, track.artworkHash);
+            SILBindText(ustmt, 19, track.filePath);
+
+            if (sqlite3_step(ustmt) == SQLITE_DONE && sqlite3_changes(self.db) > 0) {
+                updated = YES;
+                ok = YES;
+            }
+            sqlite3_finalize(ustmt);
+        }
+        if (updated) return;
+
+        const char *insSql =
             "INSERT INTO tracks (file_path, file_size, file_mtime, codec, title, artist, album_artist, album, genre, "
             "track_number, disc_number, year, rating, duration, sample_rate, bits_per_sample, channels, artwork_hash) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-            "ON CONFLICT(file_path) DO UPDATE SET "
-            "file_size=excluded.file_size, file_mtime=excluded.file_mtime, codec=excluded.codec, title=excluded.title, "
-            "artist=excluded.artist, album_artist=excluded.album_artist, album=excluded.album, "
-            "genre=excluded.genre, track_number=excluded.track_number, disc_number=excluded.disc_number, "
-            "year=excluded.year, rating=CASE WHEN excluded.rating > 0 THEN excluded.rating ELSE tracks.rating END, "
-            "duration=excluded.duration, sample_rate=excluded.sample_rate, "
-            "bits_per_sample=excluded.bits_per_sample, channels=excluded.channels, artwork_hash=excluded.artwork_hash;";
-        sqlite3_stmt *stmt = NULL;
-        if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
-            SILBindText(stmt, 1, track.filePath);
-            sqlite3_bind_int64(stmt, 2, fileSize);
-            sqlite3_bind_double(stmt, 3, mtime);
-            SILBindText(stmt, 4, track.codec ?: @"FLAC");
-            SILBindText(stmt, 5, track.title);
-            SILBindText(stmt, 6, track.artist);
-            SILBindText(stmt, 7, track.albumArtist);
-            SILBindText(stmt, 8, track.album);
-            SILBindText(stmt, 9, track.genre);
-            sqlite3_bind_int(stmt, 10, (int)track.trackNumber);
-            sqlite3_bind_int(stmt, 11, (int)track.discNumber);
-            sqlite3_bind_int(stmt, 12, (int)track.year);
-            sqlite3_bind_int(stmt, 13, (int)track.rating);
-            sqlite3_bind_double(stmt, 14, track.duration);
-            sqlite3_bind_int(stmt, 15, (int)track.sampleRate);
-            sqlite3_bind_int(stmt, 16, (int)track.bitsPerSample);
-            sqlite3_bind_int(stmt, 17, (int)track.channels);
-            SILBindText(stmt, 18, track.artworkHash);
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+        sqlite3_stmt *istmt = NULL;
+        if (sqlite3_prepare_v2(self.db, insSql, -1, &istmt, NULL) == SQLITE_OK) {
+            SILBindText(istmt, 1, track.filePath);
+            sqlite3_bind_int64(istmt, 2, fileSize);
+            sqlite3_bind_double(istmt, 3, mtime);
+            SILBindText(istmt, 4, track.codec ?: @"FLAC");
+            SILBindText(istmt, 5, track.title);
+            SILBindText(istmt, 6, track.artist);
+            SILBindText(istmt, 7, track.albumArtist);
+            SILBindText(istmt, 8, track.album);
+            SILBindText(istmt, 9, track.genre);
+            sqlite3_bind_int(istmt, 10, (int)track.trackNumber);
+            sqlite3_bind_int(istmt, 11, (int)track.discNumber);
+            sqlite3_bind_int(istmt, 12, (int)track.year);
+            sqlite3_bind_int(istmt, 13, (int)track.rating);
+            sqlite3_bind_double(istmt, 14, track.duration);
+            sqlite3_bind_int(istmt, 15, (int)track.sampleRate);
+            sqlite3_bind_int(istmt, 16, (int)track.bitsPerSample);
+            sqlite3_bind_int(istmt, 17, (int)track.channels);
+            SILBindText(istmt, 18, track.artworkHash);
 
-            ok = (sqlite3_step(stmt) == SQLITE_DONE);
-            sqlite3_finalize(stmt);
+            ok = (sqlite3_step(istmt) == SQLITE_DONE);
+            sqlite3_finalize(istmt);
         }
     });
     return ok;
@@ -615,7 +649,7 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
 }
 
 - (void)upsertMetaKeyUnlocked:(NSString *)key value:(NSString *)value {
-    const char *sql = "INSERT INTO kv_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value;";
+    const char *sql = "INSERT OR REPLACE INTO kv_meta (key, value) VALUES (?, ?);";
     sqlite3_stmt *stmt = NULL;
     if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
         SILBindText(stmt, 1, key);
