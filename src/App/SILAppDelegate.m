@@ -8,6 +8,7 @@
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     [[SILLibraryService sharedService] initializeStorageAndReload];
     [[SILLibraryService sharedService] rescanLibraryWithProgress:nil completion:nil];
+    [application beginReceivingRemoteControlEvents];
 
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     self.window.backgroundColor = [SILTheme canvasBackgroundColor];

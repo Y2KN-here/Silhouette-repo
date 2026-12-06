@@ -25,6 +25,7 @@ extern NSString *const SILPlaybackTimeDidChangeNotification;
 @property (assign, nonatomic) NSTimeInterval currentTime;
 @property (assign, nonatomic) BOOL shuffleEnabled;
 @property (assign, nonatomic) NSInteger repeatMode; // 0=Off, 1=All, 2=One
+@property (assign, nonatomic) BOOL alwaysOnScreen;
 @property (readonly, nonatomic) BOOL demoModeActive;
 
 - (void)initializeStorageAndReload;

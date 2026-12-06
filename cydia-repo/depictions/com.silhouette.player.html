@@ -79,6 +79,14 @@
   <div class="section-title">Version History</div>
   <div class="group">
     <div class="row">
+      <strong>0.6.2-1 (Screen-Off Audio Fix, Always-On Mode &amp; Audiophile Deck UI)</strong>
+      <ul>
+        <li>Fixed audio stopping when the iPad screen locks by configuring <code>kAudioUnitProperty_MaximumFramesPerSlice = 4096</code> on <code>AUNBandEQ</code> &amp; <code>RemoteIO</code> and registering remote control &amp; media reset handlers.</li>
+        <li>Added persistent <strong>Always-On Screen</strong> toggle in Now Playing and Import Music (<code>idleTimerDisabled</code>).</li>
+        <li>Redesigned the fullscreen Now Playing player as a classic brushed-aluminum audiophile deck with a recessed smoked-glass LCD readout, custom metallic scrubber &amp; knobs, sculpted circular dome transport controls, and jewel-case glass artwork sheen.</li>
+      </ul>
+    </div>
+    <div class="row">
       <strong>0.6.1-1 (iOS 9.3.5 SQLite Indexing Fix)</strong>
       <ul>
         <li>Fixed track indexing &amp; metadata persistence failing on iOS 9.3.5's SQLite 3.8.x (replaced SQLite 3.24+ <code>ON CONFLICT</code> upsert syntax with compatible <code>UPDATE</code> / <code>INSERT</code> and <code>INSERT OR REPLACE</code>).</li>

@@ -84,6 +84,11 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
     if (shufStr.length > 0) _shuffleEnabled = [shufStr boolValue];
     NSString *repStr = [db stringValueForMetaKey:@"repeat_mode"];
     if (repStr.length > 0) _repeatMode = [repStr integerValue];
+    NSString *alwaysOnStr = [db stringValueForMetaKey:@"always_on_screen"];
+    if (alwaysOnStr.length > 0) {
+        _alwaysOnScreen = [alwaysOnStr boolValue];
+        [UIApplication sharedApplication].idleTimerDisabled = _alwaysOnScreen;
+    }
 }
 
 - (void)setShuffleEnabled:(BOOL)shuffleEnabled {
@@ -100,6 +105,15 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
         [[SILDatabase sharedDatabase] setStringValue:[NSString stringWithFormat:@"%ld", (long)repeatMode] forMetaKey:@"repeat_mode"];
     }
     [self stageNextGaplessTrack];
+}
+
+- (void)setAlwaysOnScreen:(BOOL)alwaysOnScreen {
+    _alwaysOnScreen = alwaysOnScreen;
+    [UIApplication sharedApplication].idleTimerDisabled = alwaysOnScreen;
+    if (self.storageInitialized) {
+        [[SILDatabase sharedDatabase] setStringValue:(alwaysOnScreen ? @"1" : @"0") forMetaKey:@"always_on_screen"];
+    }
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
 - (void)restoreSavedQueue {

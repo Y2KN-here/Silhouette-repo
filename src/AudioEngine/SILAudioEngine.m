@@ -150,11 +150,15 @@ static OSStatus SILAudioRenderCallback(void *inRefCon,
            selector:@selector(handleRouteChange:)
                name:AVAudioSessionRouteChangeNotification
              object:[AVAudioSession sharedInstance]];
+    [nc addObserver:self
+           selector:@selector(handleMediaServicesReset:)
+               name:AVAudioSessionMediaServicesWereResetNotification
+             object:[AVAudioSession sharedInstance]];
 }
 
 - (BOOL)activateAudioSession:(NSError **)outError {
     AVAudioSession *session = [AVAudioSession sharedInstance];
-    if (![session setCategory:AVAudioSessionCategoryPlayback error:outError]) {
+    if (![session setCategory:AVAudioSessionCategoryPlayback withOptions:0 error:outError]) {
         return NO;
     }
     if (![session setActive:YES error:outError]) {
@@ -197,6 +201,18 @@ static OSStatus SILAudioRenderCallback(void *inRefCon,
             }
         });
     }
+}
+
+- (void)handleMediaServicesReset:(NSNotification *)note {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        BOOL wasPlaying = self.isPlaying;
+        SILTrack *track = self.currentTrack;
+        UIImage *art = self.currentArtwork;
+        [self teardownAudioGraph];
+        if (wasPlaying && track) {
+            [self playTrack:track artwork:art error:nil];
+        }
+    });
 }
 
 #pragma mark - AUGraph Setup
@@ -253,6 +269,12 @@ static OSStatus SILAudioRenderCallback(void *inRefCon,
     if (status != noErr) goto fail;
     status = AudioUnitSetProperty(_ioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &floatNonInterleaved, sizeof(floatNonInterleaved));
     if (status != noErr) goto fail;
+
+    // Allow up to 4096 frames per render slice so iOS screen-lock power-saving buffer sizes
+    // do not trigger kAudioUnitErr_TooManyFramesToProcess (-10874) on AUNBandEQ / RemoteIO.
+    UInt32 maxFramesPerSlice = 4096;
+    AudioUnitSetProperty(_eqUnit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &maxFramesPerSlice, sizeof(maxFramesPerSlice));
+    AudioUnitSetProperty(_ioUnit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &maxFramesPerSlice, sizeof(maxFramesPerSlice));
 
     [self configureNBandEQBands];
 

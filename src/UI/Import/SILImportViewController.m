@@ -141,6 +141,7 @@
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == 0) return 4;
+    if (section == 2) return 2;
     return 1;
 }
 
@@ -148,7 +149,7 @@
     switch (section) {
         case 0: return @"USB & Local Music Import";
         case 1: return @"Wi-Fi Upload Server (Windows 11 / Browser)";
-        case 2: return @"UI Preview Mode";
+        case 2: return @"Playback & Preview Mode";
         default: return @"Hardware & Audio Diagnostics";
     }
 }
@@ -199,13 +200,23 @@
         [sw addTarget:self action:@selector(onToggleWiFiServer:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = sw;
     } else if (indexPath.section == 2) {
-        cell.textLabel.text = @"UI Preview Albums";
-        cell.detailTextLabel.text = @"Populate sample albums to preview Grid, Cover Flow & Now Playing";
-        UISwitch *sw = [[UISwitch alloc] init];
-        sw.on = [SILLibraryService sharedService].demoModeActive;
-        sw.onTintColor = [SILTheme accentColor];
-        [sw addTarget:self action:@selector(onTogglePreview:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = sw;
+        if (indexPath.row == 0) {
+            cell.textLabel.text = @"Always-On Screen (Keep Awake)";
+            cell.detailTextLabel.text = @"Prevent the iPad screen from auto-locking while Silhouette is open";
+            UISwitch *sw = [[UISwitch alloc] init];
+            sw.on = [SILLibraryService sharedService].alwaysOnScreen;
+            sw.onTintColor = [SILTheme accentColor];
+            [sw addTarget:self action:@selector(onToggleAlwaysOn:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = sw;
+        } else {
+            cell.textLabel.text = @"UI Preview Albums";
+            cell.detailTextLabel.text = @"Populate sample albums to preview Grid, Cover Flow & Now Playing";
+            UISwitch *sw = [[UISwitch alloc] init];
+            sw.on = [SILLibraryService sharedService].demoModeActive;
+            sw.onTintColor = [SILTheme accentColor];
+            [sw addTarget:self action:@selector(onTogglePreview:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = sw;
+        }
     } else {
         cell.textLabel.text = @"Open Hardware & Audio Probe";
         cell.detailTextLabel.text = @"Verify ARMv7, libFLAC 1.3.4, Core Audio multi-codec, and 10-band NBandEQ";
@@ -232,6 +243,10 @@
         self.wifiStatusText = @"Toggle ON for web upload (Tracks, Import Album, Import Playlist)";
     }
     [self.tableView reloadData];
+}
+
+- (void)onToggleAlwaysOn:(UISwitch *)sw {
+    [SILLibraryService sharedService].alwaysOnScreen = sw.isOn;
 }
 
 - (void)onTogglePreview:(UISwitch *)sw {
