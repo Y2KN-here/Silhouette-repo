@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
+#import "Decoder/SILAudioDecoding.h"
 
-@interface SILFLACDecoder : NSObject
+@interface SILFLACDecoder : NSObject <SILAudioDecoding>
 
 @property (readonly, copy, nonatomic) NSString *filePath;
 @property (readonly, assign, nonatomic) double sourceSampleRate;

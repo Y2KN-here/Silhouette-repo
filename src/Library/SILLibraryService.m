@@ -118,6 +118,10 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
     }
 }
 
+- (void)reloadLibraryFromDisk {
+    [self reloadFromDatabase];
+}
+
 - (void)reloadFromDatabase {
     if (self.demoModeActive) return;
 
@@ -614,6 +618,29 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
     if (!playlist || self.demoModeActive || !self.storageInitialized) return;
     [[SILDatabase sharedDatabase] replaceTracks:tracks forPlaylistId:playlist.playlistId];
     [self reloadFromDatabase];
+}
+
+- (void)setRating:(NSInteger)rating forTrack:(SILTrack *)track {
+    if (!track) return;
+    NSInteger clamped = MAX(0, MIN(5, rating));
+    track.rating = clamped;
+    for (SILTrack *t in self.mutableTracks) {
+        if ((track.trackId > 0 && t.trackId == track.trackId) ||
+            (track.filePath.length > 0 && [t.filePath isEqualToString:track.filePath])) {
+            t.rating = clamped;
+        }
+    }
+    for (SILTrack *t in self.mutableQueue) {
+        if ((track.trackId > 0 && t.trackId == track.trackId) ||
+            (track.filePath.length > 0 && [t.filePath isEqualToString:track.filePath])) {
+            t.rating = clamped;
+        }
+    }
+    if (!self.demoModeActive && self.storageInitialized && track.trackId > 0) {
+        [[SILDatabase sharedDatabase] updateRating:clamped forTrackId:track.trackId];
+    }
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILLibraryDidChangeNotification object:self];
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
 #pragma mark - SILAudioEngineDelegate

@@ -28,8 +28,10 @@ extern NSString *const SILPlaybackTimeDidChangeNotification;
 @property (readonly, nonatomic) BOOL demoModeActive;
 
 - (void)initializeStorageAndReload;
+- (void)reloadLibraryFromDisk;
 - (void)rescanLibraryWithProgress:(void (^)(NSInteger processed, NSInteger total, NSString *currentFile))progressBlock
                        completion:(void (^)(SILImportSummary *summary))completionBlock;
+- (void)setRating:(NSInteger)rating forTrack:(SILTrack *)track;
 
 - (SILTrack *)currentTrack;
 - (NSArray<SILTrack *> *)tracksForAlbum:(SILAlbum *)album;

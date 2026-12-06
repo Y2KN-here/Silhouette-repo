@@ -1,6 +1,8 @@
 #import "SILAudioEngine.h"
 #import "SILRingBuffer.h"
+#import "Decoder/SILAudioDecoding.h"
 #import "Decoder/SILFLACDecoder.h"
+#import "Decoder/SILExtAudioDecoder.h"
 #import "Library/SILModels.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -75,7 +77,7 @@ static OSStatus SILAudioRenderCallback(void *inRefCon,
     float *_decodeScratchR;
 }
 
-@property (strong, nonatomic) SILFLACDecoder *activeDecoder;
+@property (strong, nonatomic) id<SILAudioDecoding> activeDecoder;
 @property (strong, nonatomic) NSThread *decodeThread;
 @property (strong, nonatomic) NSCondition *decodeCondition;
 @property (assign, nonatomic) BOOL decodeShouldStop;
@@ -329,13 +331,21 @@ fail:
 
 #pragma mark - Transport Controls
 
+- (id<SILAudioDecoding>)createDecoderForPath:(NSString *)path {
+    NSString *ext = [path.pathExtension lowercaseString];
+    if ([ext isEqualToString:@"flac"]) {
+        return [[SILFLACDecoder alloc] init];
+    }
+    return [[SILExtAudioDecoder alloc] init];
+}
+
 - (BOOL)playTrack:(SILTrack *)track artwork:(UIImage *)artwork error:(NSError **)outError {
     if (!track || track.filePath.length == 0) return NO;
     if (![self ensureAudioGraphReady:outError]) return NO;
 
     [self stopDecodeThread];
 
-    SILFLACDecoder *decoder = [[SILFLACDecoder alloc] init];
+    id<SILAudioDecoding> decoder = [self createDecoderForPath:track.filePath];
     if (![decoder openFileAtPath:track.filePath outputSampleRate:self.outputSampleRate error:outError]) {
         return NO;
     }
@@ -499,7 +509,7 @@ fail:
                 _renderCtx.playedOutputFrames = 0;
 
                 if (hadPendingGapless && curTrack.filePath.length > 0) {
-                    SILFLACDecoder *reopened = [[SILFLACDecoder alloc] init];
+                    id<SILAudioDecoding> reopened = [self createDecoderForPath:curTrack.filePath];
                     if ([reopened openFileAtPath:curTrack.filePath outputSampleRate:self.outputSampleRate error:nil]) {
                         [self.activeDecoder close];
                         self.activeDecoder = reopened;
@@ -522,7 +532,7 @@ fail:
                 [_decodeCondition unlock];
 
                 if (nextTrack && nextTrack.filePath.length > 0) {
-                    SILFLACDecoder *nextDec = [[SILFLACDecoder alloc] init];
+                    id<SILAudioDecoding> nextDec = [self createDecoderForPath:nextTrack.filePath];
                     if ([nextDec openFileAtPath:nextTrack.filePath outputSampleRate:self.outputSampleRate error:nil]) {
                         uint64_t boundary = self.seekBaseOutputFrames + decodedOutputFramesThisTrack;
                         _renderCtx.gaplessBoundaryFrame = boundary;

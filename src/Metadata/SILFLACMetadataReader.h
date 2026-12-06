@@ -7,5 +7,7 @@
 @end
 
 @interface SILFLACMetadataReader : NSObject
++ (NSSet<NSString *> *)supportedAudioExtensions;
++ (BOOL)isSupportedAudioExtension:(NSString *)extension;
 + (SILFLACMetadataResult *)readMetadataFromFileAtPath:(NSString *)filePath;
 @end

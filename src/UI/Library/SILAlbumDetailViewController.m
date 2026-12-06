@@ -186,6 +186,22 @@
     [sheet addAction:[UIAlertAction actionWithTitle:@"Add to Queue" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         [[SILLibraryService sharedService] enqueueTrackAtEnd:t];
     }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Rate Track..." style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        UIAlertController *rateSheet = [UIAlertController alertControllerWithTitle:@"Set Track Rating"
+                                                                           message:t.title
+                                                                    preferredStyle:UIAlertControllerStyleActionSheet];
+        for (NSInteger r = 5; r >= 0; r--) {
+            NSString *label = (r == 0) ? @"Clear Rating (0 Stars)" : [NSString stringWithFormat:@"%ld Star%@", (long)r, (r == 1 ? @"" : @"s")];
+            [rateSheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(UIAlertAction *ra) {
+                [[SILLibraryService sharedService] setRating:r forTrack:t];
+                [self.tableView reloadData];
+            }]];
+        }
+        [rateSheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        rateSheet.popoverPresentationController.sourceView = sourceView;
+        rateSheet.popoverPresentationController.sourceRect = sourceView.bounds;
+        [self presentViewController:rateSheet animated:YES completion:nil];
+    }]];
 
     NSArray<SILPlaylist *> *pls = [SILLibraryService sharedService].playlists;
     if (pls.count > 0 && t.trackId > 0) {
@@ -226,17 +242,37 @@
         cell.detailTextLabel.font = [UIFont systemFontOfSize:12.5];
         cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
 
-        UILabel *rightLbl = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 120, 24)];
+        UIView *accContainer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 150, 24)];
+        for (NSInteger i = 0; i < 5; i++) {
+            UIImageView *sv = [[UIImageView alloc] initWithFrame:CGRectMake(i * 14, 6, 12, 12)];
+            sv.tag = 101 + i;
+            sv.contentMode = UIViewContentModeScaleAspectFit;
+            sv.tintColor = [SILTheme accentColor];
+            [accContainer addSubview:sv];
+        }
+        UILabel *rightLbl = [[UILabel alloc] initWithFrame:CGRectMake(76, 0, 74, 24)];
+        rightLbl.tag = 106;
         rightLbl.textAlignment = NSTextAlignmentRight;
         rightLbl.font = [UIFont systemFontOfSize:12.5];
         rightLbl.textColor = [SILTheme secondaryTextColor];
-        cell.accessoryView = rightLbl;
+        [accContainer addSubview:rightLbl];
+        cell.accessoryView = accContainer;
     }
 
     SILTrack *t = self.tracks[indexPath.row];
     cell.textLabel.text = [NSString stringWithFormat:@"%ld.  %@", (long)t.trackNumber, t.title];
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%@  •  Plays: %ld", [t audioFormatBadge], (long)t.playCount];
-    UILabel *rightLbl = (UILabel *)cell.accessoryView;
+    UIImage *filledStar = [SILIcons icon:SILIconStarFilled size:12.0 color:[SILTheme accentColor]];
+    for (NSInteger i = 0; i < 5; i++) {
+        UIImageView *sv = (UIImageView *)[cell.accessoryView viewWithTag:(101 + i)];
+        if (t.rating > 0 && i < t.rating) {
+            sv.hidden = NO;
+            sv.image = filledStar;
+        } else {
+            sv.hidden = YES;
+        }
+    }
+    UILabel *rightLbl = (UILabel *)[cell.accessoryView viewWithTag:106];
     rightLbl.text = [t formattedDuration];
     return cell;
 }

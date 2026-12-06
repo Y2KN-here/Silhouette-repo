@@ -62,7 +62,7 @@
   <div class="section-title">Description</div>
   <div class="group">
     <div class="row">
-      Native offline FLAC music player crafted for the <strong>iPad 2 (A1396)</strong> on <strong>iOS 9.3.5</strong>, blending a clean silver Apple Music layout with classic iPod Cover Flow.
+      Native offline audiophile music player crafted for the <strong>iPad 2 (A1396)</strong> on <strong>iOS 9.3.5</strong>, featuring classic brushed-aluminum skeuomorphic styling, ambient artwork tinting, and Cover Flow.
     </div>
     <div class="row">
       Installed as a standalone app at <code>/Applications/Silhouette.app</code> — zero Substrate or SpringBoard injection.
@@ -73,11 +73,20 @@
   <div class="group">
     <div class="row kv"><strong>Architecture</strong><span>32-bit ARMv7</span></div>
     <div class="row kv"><strong>Firmware</strong><span>iOS 9.0 – 9.3.5</span></div>
-    <div class="row kv"><strong>Audio Codec</strong><span>Static libFLAC 1.3.4</span></div>
+    <div class="row kv"><strong>Audio Codecs</strong><span>FLAC (libFLAC 1.3.4), ALAC, AAC, MP3, WAV</span></div>
   </div>
 
   <div class="section-title">Version History</div>
   <div class="group">
+    <div class="row">
+      <strong>0.6.0-1 (Multi-Codec Audio, Batch Album/Playlist Import &amp; Star Ratings)</strong>
+      <ul>
+        <li>Added native Core Audio streaming &amp; gapless playback for MP3, AAC (.aac/.m4a), ALAC (.m4a/.alac), and WAV alongside libFLAC 1.3.4.</li>
+        <li>Fixed Wi-Fi upload indexing getting stuck when an existing library scan is running or when uploading to read-only paths.</li>
+        <li>Added one-shot <strong>Import Album</strong> and <strong>Import Playlist</strong> modes (with cover art, author, year &amp; star ratings) in both the Wi-Fi web UI and Import Music tab (including <code>.m3u</code>/<code>.m3u8</code>).</li>
+        <li>Added 1–5 star ratings in Now Playing and Album Detail track menus.</li>
+      </ul>
+    </div>
     <div class="row">
       <strong>0.5.0-1 (Phase 6–8 — Gapless, Playlists, Queue Persistence &amp; Wi-Fi Import)</strong>
       <ul>

@@ -70,6 +70,7 @@
         @"  file_path TEXT UNIQUE NOT NULL,"
         @"  file_size INTEGER DEFAULT 0,"
         @"  file_mtime REAL DEFAULT 0,"
+        @"  codec TEXT DEFAULT 'FLAC',"
         @"  title TEXT,"
         @"  artist TEXT,"
         @"  album_artist TEXT,"
@@ -78,6 +79,7 @@
         @"  track_number INTEGER DEFAULT 0,"
         @"  disc_number INTEGER DEFAULT 1,"
         @"  year INTEGER DEFAULT 0,"
+        @"  rating INTEGER DEFAULT 0,"
         @"  duration REAL DEFAULT 0,"
         @"  sample_rate INTEGER DEFAULT 44100,"
         @"  bits_per_sample INTEGER DEFAULT 16,"
@@ -110,7 +112,11 @@
         @"  key TEXT PRIMARY KEY,"
         @"  value TEXT"
         @");";
-    return [self execSQL:schema];
+    BOOL ok = [self execSQL:schema];
+    // Safe forward migrations for existing databases from earlier versions
+    [self execSQL:@"ALTER TABLE tracks ADD COLUMN codec TEXT DEFAULT 'FLAC';"];
+    [self execSQL:@"ALTER TABLE tracks ADD COLUMN rating INTEGER DEFAULT 0;"];
+    return ok;
 }
 
 static NSString *SILColString(sqlite3_stmt *stmt, int col) {
@@ -152,33 +158,36 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
     dispatch_sync(self.dbQueue, ^{
         if (!self.db || track.filePath.length == 0) return;
         const char *sql =
-            "INSERT INTO tracks (file_path, file_size, file_mtime, title, artist, album_artist, album, genre, "
-            "track_number, disc_number, year, duration, sample_rate, bits_per_sample, channels, artwork_hash) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "INSERT INTO tracks (file_path, file_size, file_mtime, codec, title, artist, album_artist, album, genre, "
+            "track_number, disc_number, year, rating, duration, sample_rate, bits_per_sample, channels, artwork_hash) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(file_path) DO UPDATE SET "
-            "file_size=excluded.file_size, file_mtime=excluded.file_mtime, title=excluded.title, "
+            "file_size=excluded.file_size, file_mtime=excluded.file_mtime, codec=excluded.codec, title=excluded.title, "
             "artist=excluded.artist, album_artist=excluded.album_artist, album=excluded.album, "
             "genre=excluded.genre, track_number=excluded.track_number, disc_number=excluded.disc_number, "
-            "year=excluded.year, duration=excluded.duration, sample_rate=excluded.sample_rate, "
+            "year=excluded.year, rating=CASE WHEN excluded.rating > 0 THEN excluded.rating ELSE tracks.rating END, "
+            "duration=excluded.duration, sample_rate=excluded.sample_rate, "
             "bits_per_sample=excluded.bits_per_sample, channels=excluded.channels, artwork_hash=excluded.artwork_hash;";
         sqlite3_stmt *stmt = NULL;
         if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
             SILBindText(stmt, 1, track.filePath);
             sqlite3_bind_int64(stmt, 2, fileSize);
             sqlite3_bind_double(stmt, 3, mtime);
-            SILBindText(stmt, 4, track.title);
-            SILBindText(stmt, 5, track.artist);
-            SILBindText(stmt, 6, track.albumArtist);
-            SILBindText(stmt, 7, track.album);
-            SILBindText(stmt, 8, track.genre);
-            sqlite3_bind_int(stmt, 9, (int)track.trackNumber);
-            sqlite3_bind_int(stmt, 10, (int)track.discNumber);
-            sqlite3_bind_int(stmt, 11, (int)track.year);
-            sqlite3_bind_double(stmt, 12, track.duration);
-            sqlite3_bind_int(stmt, 13, (int)track.sampleRate);
-            sqlite3_bind_int(stmt, 14, (int)track.bitsPerSample);
-            sqlite3_bind_int(stmt, 15, (int)track.channels);
-            SILBindText(stmt, 16, track.artworkHash);
+            SILBindText(stmt, 4, track.codec ?: @"FLAC");
+            SILBindText(stmt, 5, track.title);
+            SILBindText(stmt, 6, track.artist);
+            SILBindText(stmt, 7, track.albumArtist);
+            SILBindText(stmt, 8, track.album);
+            SILBindText(stmt, 9, track.genre);
+            sqlite3_bind_int(stmt, 10, (int)track.trackNumber);
+            sqlite3_bind_int(stmt, 11, (int)track.discNumber);
+            sqlite3_bind_int(stmt, 12, (int)track.year);
+            sqlite3_bind_int(stmt, 13, (int)track.rating);
+            sqlite3_bind_double(stmt, 14, track.duration);
+            sqlite3_bind_int(stmt, 15, (int)track.sampleRate);
+            sqlite3_bind_int(stmt, 16, (int)track.bitsPerSample);
+            sqlite3_bind_int(stmt, 17, (int)track.channels);
+            SILBindText(stmt, 18, track.artworkHash);
 
             ok = (sqlite3_step(stmt) == SQLITE_DONE);
             sqlite3_finalize(stmt);
@@ -223,21 +232,23 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
     SILTrack *t = [[SILTrack alloc] init];
     t.trackId = sqlite3_column_int64(stmt, 0);
     t.filePath = SILColString(stmt, 1);
-    t.title = SILColString(stmt, 2);
-    t.artist = SILColString(stmt, 3);
-    t.albumArtist = SILColString(stmt, 4);
-    t.album = SILColString(stmt, 5);
-    t.genre = SILColString(stmt, 6);
-    t.trackNumber = sqlite3_column_int(stmt, 7);
-    t.discNumber = sqlite3_column_int(stmt, 8);
-    t.year = sqlite3_column_int(stmt, 9);
-    t.duration = sqlite3_column_double(stmt, 10);
-    t.sampleRate = sqlite3_column_int(stmt, 11);
-    t.bitsPerSample = sqlite3_column_int(stmt, 12);
-    t.channels = sqlite3_column_int(stmt, 13);
-    t.artworkHash = SILColString(stmt, 14);
-    t.playCount = sqlite3_column_int(stmt, 15);
-    t.lastPlayedTimestamp = sqlite3_column_double(stmt, 16);
+    t.codec = SILColString(stmt, 2);
+    t.title = SILColString(stmt, 3);
+    t.artist = SILColString(stmt, 4);
+    t.albumArtist = SILColString(stmt, 5);
+    t.album = SILColString(stmt, 6);
+    t.genre = SILColString(stmt, 7);
+    t.trackNumber = sqlite3_column_int(stmt, 8);
+    t.discNumber = sqlite3_column_int(stmt, 9);
+    t.year = sqlite3_column_int(stmt, 10);
+    t.rating = sqlite3_column_int(stmt, 11);
+    t.duration = sqlite3_column_double(stmt, 12);
+    t.sampleRate = sqlite3_column_int(stmt, 13);
+    t.bitsPerSample = sqlite3_column_int(stmt, 14);
+    t.channels = sqlite3_column_int(stmt, 15);
+    t.artworkHash = SILColString(stmt, 16);
+    t.playCount = sqlite3_column_int(stmt, 17);
+    t.lastPlayedTimestamp = sqlite3_column_double(stmt, 18);
     return t;
 }
 
@@ -246,8 +257,8 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
     dispatch_sync(self.dbQueue, ^{
         if (!self.db) return;
         const char *sql =
-            "SELECT id, file_path, title, artist, album_artist, album, genre, "
-            "track_number, disc_number, year, duration, sample_rate, bits_per_sample, "
+            "SELECT id, file_path, codec, title, artist, album_artist, album, genre, "
+            "track_number, disc_number, year, rating, duration, sample_rate, bits_per_sample, "
             "channels, artwork_hash, play_count, last_played "
             "FROM tracks ORDER BY album COLLATE NOCASE, disc_number, track_number, title COLLATE NOCASE;";
         sqlite3_stmt *stmt = NULL;
@@ -266,8 +277,8 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
     dispatch_sync(self.dbQueue, ^{
         if (!self.db) return;
         const char *sql =
-            "SELECT id, file_path, title, artist, album_artist, album, genre, "
-            "track_number, disc_number, year, duration, sample_rate, bits_per_sample, "
+            "SELECT id, file_path, codec, title, artist, album_artist, album, genre, "
+            "track_number, disc_number, year, rating, duration, sample_rate, bits_per_sample, "
             "channels, artwork_hash, play_count, last_played "
             "FROM tracks WHERE play_count > 0 OR last_played > 0 "
             "ORDER BY last_played DESC LIMIT ?;";
@@ -296,6 +307,114 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
             sqlite3_finalize(stmt);
         }
     });
+}
+
+- (void)updateRating:(NSInteger)rating forTrackId:(int64_t)trackId {
+    if (trackId <= 0) return;
+    NSInteger clamped = MAX(0, MIN(5, rating));
+    dispatch_async(self.dbQueue, ^{
+        if (!self.db) return;
+        const char *sql = "UPDATE tracks SET rating = ? WHERE id = ?;";
+        sqlite3_stmt *stmt = NULL;
+        if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, (int)clamped);
+            sqlite3_bind_int64(stmt, 2, trackId);
+            sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+        }
+    });
+}
+
+- (void)applyBatchMetadataForPaths:(NSArray<NSString *> *)filePaths
+                             album:(NSString *)album
+                            artist:(NSString *)artist
+                              year:(NSInteger)year
+                            rating:(NSInteger)rating
+                       artworkHash:(NSString *)artworkHash {
+    if (filePaths.count == 0) return;
+    dispatch_sync(self.dbQueue, ^{
+        if (!self.db) return;
+        [self execSQL:@"BEGIN TRANSACTION;"];
+        for (NSString *path in filePaths) {
+            if (album.length > 0) {
+                const char *s = "UPDATE tracks SET album = ? WHERE file_path = ?;";
+                sqlite3_stmt *st = NULL;
+                if (sqlite3_prepare_v2(self.db, s, -1, &st, NULL) == SQLITE_OK) {
+                    SILBindText(st, 1, album);
+                    SILBindText(st, 2, path);
+                    sqlite3_step(st);
+                    sqlite3_finalize(st);
+                }
+            }
+            if (artist.length > 0) {
+                const char *s = "UPDATE tracks SET artist = ?, album_artist = ? WHERE file_path = ?;";
+                sqlite3_stmt *st = NULL;
+                if (sqlite3_prepare_v2(self.db, s, -1, &st, NULL) == SQLITE_OK) {
+                    SILBindText(st, 1, artist);
+                    SILBindText(st, 2, artist);
+                    SILBindText(st, 3, path);
+                    sqlite3_step(st);
+                    sqlite3_finalize(st);
+                }
+            }
+            if (year > 0) {
+                const char *s = "UPDATE tracks SET year = ? WHERE file_path = ?;";
+                sqlite3_stmt *st = NULL;
+                if (sqlite3_prepare_v2(self.db, s, -1, &st, NULL) == SQLITE_OK) {
+                    sqlite3_bind_int(st, 1, (int)year);
+                    SILBindText(st, 2, path);
+                    sqlite3_step(st);
+                    sqlite3_finalize(st);
+                }
+            }
+            if (rating > 0) {
+                const char *s = "UPDATE tracks SET rating = ? WHERE file_path = ?;";
+                sqlite3_stmt *st = NULL;
+                if (sqlite3_prepare_v2(self.db, s, -1, &st, NULL) == SQLITE_OK) {
+                    sqlite3_bind_int(st, 1, (int)MAX(0, MIN(5, rating)));
+                    SILBindText(st, 2, path);
+                    sqlite3_step(st);
+                    sqlite3_finalize(st);
+                }
+            }
+            if (artworkHash.length > 0) {
+                const char *s = "UPDATE tracks SET artwork_hash = ? WHERE file_path = ?;";
+                sqlite3_stmt *st = NULL;
+                if (sqlite3_prepare_v2(self.db, s, -1, &st, NULL) == SQLITE_OK) {
+                    SILBindText(st, 1, artworkHash);
+                    SILBindText(st, 2, path);
+                    sqlite3_step(st);
+                    sqlite3_finalize(st);
+                }
+            }
+        }
+        [self execSQL:@"COMMIT;"];
+    });
+}
+
+- (NSArray<SILTrack *> *)fetchTracksForFilePaths:(NSArray<NSString *> *)filePaths {
+    NSMutableArray<SILTrack *> *out = [NSMutableArray array];
+    if (filePaths.count == 0) return out;
+    dispatch_sync(self.dbQueue, ^{
+        if (!self.db) return;
+        const char *sql =
+            "SELECT id, file_path, codec, title, artist, album_artist, album, genre, "
+            "track_number, disc_number, year, rating, duration, sample_rate, bits_per_sample, "
+            "channels, artwork_hash, play_count, last_played "
+            "FROM tracks WHERE file_path = ?;";
+        sqlite3_stmt *stmt = NULL;
+        if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+            for (NSString *path in filePaths) {
+                SILBindText(stmt, 1, path);
+                if (sqlite3_step(stmt) == SQLITE_ROW) {
+                    [out addObject:[self trackFromStmt:stmt]];
+                }
+                sqlite3_reset(stmt);
+            }
+            sqlite3_finalize(stmt);
+        }
+    });
+    return out;
 }
 
 - (NSArray<SILPlaylist *> *)fetchAllPlaylists {
@@ -428,8 +547,8 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
     dispatch_sync(self.dbQueue, ^{
         if (!self.db) return;
         const char *sql =
-            "SELECT t.id, t.file_path, t.title, t.artist, t.album_artist, t.album, t.genre, "
-            "t.track_number, t.disc_number, t.year, t.duration, t.sample_rate, t.bits_per_sample, "
+            "SELECT t.id, t.file_path, t.codec, t.title, t.artist, t.album_artist, t.album, t.genre, "
+            "t.track_number, t.disc_number, t.year, t.rating, t.duration, t.sample_rate, t.bits_per_sample, "
             "t.channels, t.artwork_hash, t.play_count, t.last_played "
             "FROM playlist_items pi JOIN tracks t ON pi.track_id = t.id "
             "WHERE pi.playlist_id = ? ORDER BY pi.position ASC;";
@@ -475,8 +594,8 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
     dispatch_sync(self.dbQueue, ^{
         if (!self.db) return;
         const char *sql =
-            "SELECT t.id, t.file_path, t.title, t.artist, t.album_artist, t.album, t.genre, "
-            "t.track_number, t.disc_number, t.year, t.duration, t.sample_rate, t.bits_per_sample, "
+            "SELECT t.id, t.file_path, t.codec, t.title, t.artist, t.album_artist, t.album, t.genre, "
+            "t.track_number, t.disc_number, t.year, t.rating, t.duration, t.sample_rate, t.bits_per_sample, "
             "t.channels, t.artwork_hash, t.play_count, t.last_played "
             "FROM queue_state qs JOIN tracks t ON qs.track_id = t.id "
             "ORDER BY qs.position ASC;";

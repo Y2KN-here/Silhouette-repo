@@ -1,9 +1,13 @@
 #import "SILWiFiUploadServer.h"
+#import "Metadata/SILFLACMetadataReader.h"
 #import <arpa/inet.h>
 #import <ifaddrs.h>
 #import <netinet/in.h>
 #import <sys/socket.h>
 #import <unistd.h>
+
+@implementation SILWiFiUploadBatch
+@end
 
 @interface SILWiFiUploadServer () {
     int _listenFD;
@@ -202,7 +206,11 @@
                 NSRange bRange = [v rangeOfString:@"boundary="];
                 if (bRange.location != NSNotFound) {
                     boundary = [v substringFromIndex:bRange.location + bRange.length];
-                    boundary = [boundary stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\""]];
+                    NSRange semi = [boundary rangeOfString:@";"];
+                    if (semi.location != NSNotFound) {
+                        boundary = [boundary substringToIndex:semi.location];
+                    }
+                    boundary = [boundary stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\" \t"]];
                 }
             } else if ([k isEqualToString:@"expect"] && [[v lowercaseString] containsString:@"100-continue"]) {
                 expectContinue = YES;
@@ -220,17 +228,19 @@
         }
 
         NSData *initialBody = [headerBuf subdataWithRange:NSMakeRange(bodyStart, headerBuf.length - bodyStart)];
-        NSInteger saved = [self streamMultipartUploadFromFD:fd
-                                                initialData:initialBody
-                                              contentLength:contentLength
-                                                   boundary:boundary];
+        SILWiFiUploadBatch *batch = [self streamMultipartUploadFromFD:fd
+                                                          initialData:initialBody
+                                                        contentLength:contentLength
+                                                             boundary:boundary];
 
-        NSString *json = [NSString stringWithFormat:@"{\"saved\":%ld}", (long)saved];
+        NSString *json = [NSString stringWithFormat:@"{\"saved\":%lu,\"mode\":\"%@\"}",
+                          (unsigned long)batch.savedAudioPaths.count,
+                          batch.mode ?: @"tracks"];
         [self sendHTTPResponse:fd status:@"200 OK" contentType:@"application/json" body:[json dataUsingEncoding:NSUTF8StringEncoding]];
 
-        if (saved > 0 && self.onUploadCompleted) {
+        if ((batch.savedAudioPaths.count > 0 || batch.coverFilePath.length > 0) && self.onBatchUploaded) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                self.onUploadCompleted(saved);
+                self.onBatchUploaded(batch);
             });
         }
         return;
@@ -239,10 +249,26 @@
     [self sendHTTPResponse:fd status:@"404 Not Found" contentType:@"text/plain" body:[@"Not Found" dataUsingEncoding:NSUTF8StringEncoding]];
 }
 
-- (NSInteger)streamMultipartUploadFromFD:(int)fd
-                             initialData:(NSData *)initialData
-                           contentLength:(long long)contentLength
-                                boundary:(NSString *)boundary {
+- (NSString *)sanitizeFileName:(NSString *)raw {
+    NSString *slash = [raw stringByReplacingOccurrencesOfString:@"\\" withString:@"/"];
+    NSString *base = [slash lastPathComponent];
+    return [base stringByReplacingOccurrencesOfString:@".." withString:@"_"];
+}
+
+- (NSString *)sanitizeFolderName:(NSString *)raw {
+    NSString *cleaned = [[raw componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\:*?\"<>|"]] componentsJoinedByString:@"_"];
+    return [cleaned stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
+
+- (BOOL)isSupportedUploadImageExtension:(NSString *)ext {
+    NSString *low = [ext lowercaseString];
+    return [low isEqualToString:@"jpg"] || [low isEqualToString:@"jpeg"] || [low isEqualToString:@"png"];
+}
+
+- (SILWiFiUploadBatch *)streamMultipartUploadFromFD:(int)fd
+                                        initialData:(NSData *)initialData
+                                      contentLength:(long long)contentLength
+                                           boundary:(NSString *)boundary {
     NSData *delim = [[NSString stringWithFormat:@"--%@", boundary] dataUsingEncoding:NSISOLatin1StringEncoding];
     NSData *crlfDelim = [[NSString stringWithFormat:@"\r\n--%@", boundary] dataUsingEncoding:NSISOLatin1StringEncoding];
     NSData *crlf2 = [@"\r\n\r\n" dataUsingEncoding:NSISOLatin1StringEncoding];
@@ -251,60 +277,113 @@
     long long totalRead = (long long)initialData.length;
     uint8_t recvBuf[65536];
 
+    NSMutableDictionary<NSString *, NSString *> *fields = [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *savedAudio = [NSMutableArray array];
+    NSString *savedCover = nil;
+    NSString *savedM3U = nil;
+
+    NSString *batchSubdir = [NSString stringWithFormat:@"Batch-%ld", (long)[[NSDate date] timeIntervalSince1970]];
+    NSString *batchDir = [self.uploadDirectory stringByAppendingPathComponent:batchSubdir];
+    [[NSFileManager defaultManager] createDirectoryAtPath:batchDir withIntermediateDirectories:YES attributes:nil error:nil];
+
     BOOL inPartBody = NO;
+    BOOL isTextField = NO;
+    NSString *currentFieldName = nil;
+    NSMutableData *textFieldBuf = nil;
     NSFileHandle *activeFile = nil;
-    NSInteger savedCount = 0;
+    NSString *activeDestPath = nil;
+    BOOL activeIsAudio = NO;
+    BOOL activeIsCover = NO;
+    BOOL activeIsM3U = NO;
 
     while (true) {
         if (!inPartBody) {
-            // Find opening boundary
             NSRange bpos = [buf rangeOfData:delim options:0 range:NSMakeRange(0, buf.length)];
             if (bpos.location != NSNotFound) {
                 NSUInteger afterBoundary = bpos.location + bpos.length;
                 if (afterBoundary + 2 <= buf.length) {
                     const uint8_t *bytes = (const uint8_t *)buf.bytes;
                     if (bytes[afterBoundary] == '-' && bytes[afterBoundary + 1] == '-') {
-                        break; // Closing boundary reached
+                        break; // Closing --boundary--
                     }
-                }
-                NSRange hdrEnd = [buf rangeOfData:crlf2 options:0 range:NSMakeRange(afterBoundary, buf.length - afterBoundary)];
-                if (hdrEnd.location != NSNotFound) {
-                    NSString *partHdr = [[NSString alloc] initWithBytes:(const uint8_t *)buf.bytes + afterBoundary
-                                                                 length:hdrEnd.location - afterBoundary
-                                                               encoding:NSUTF8StringEncoding];
-                    NSString *filename = [self extractFilenameFromPartHeader:partHdr];
-                    [buf replaceBytesInRange:NSMakeRange(0, hdrEnd.location + hdrEnd.length) withBytes:NULL length:0];
+                    NSRange hdrEnd = [buf rangeOfData:crlf2 options:0 range:NSMakeRange(afterBoundary, buf.length - afterBoundary)];
+                    if (hdrEnd.location != NSNotFound) {
+                        NSString *partHdr = [[NSString alloc] initWithBytes:(const uint8_t *)buf.bytes + afterBoundary
+                                                                     length:hdrEnd.location - afterBoundary
+                                                                   encoding:NSUTF8StringEncoding];
+                        [buf replaceBytesInRange:NSMakeRange(0, hdrEnd.location + hdrEnd.length) withBytes:NULL length:0];
 
-                    if (filename.length > 0 && [[filename.pathExtension lowercaseString] isEqualToString:@"flac"]) {
-                        NSString *safeName = [filename lastPathComponent];
-                        NSString *destPath = [self.uploadDirectory stringByAppendingPathComponent:safeName];
-                        [[NSFileManager defaultManager] createFileAtPath:destPath contents:nil attributes:nil];
-                        activeFile = [NSFileHandle fileHandleForWritingAtPath:destPath];
-                    } else {
+                        currentFieldName = [self extractParam:@"name" fromPartHeader:partHdr];
+                        NSString *filename = [self extractParam:@"filename" fromPartHeader:partHdr];
+
                         activeFile = nil;
+                        activeDestPath = nil;
+                        activeIsAudio = NO;
+                        activeIsCover = NO;
+                        activeIsM3U = NO;
+                        isTextField = (filename == nil);
+
+                        if (isTextField) {
+                            textFieldBuf = [NSMutableData dataWithCapacity:256];
+                        } else if (filename.length > 0) {
+                            NSString *safeName = [self sanitizeFileName:filename];
+                            NSString *ext = [safeName.pathExtension lowercaseString];
+                            BOOL isAudio = [SILFLACMetadataReader isSupportedAudioExtension:ext];
+                            BOOL isCover = [self isSupportedUploadImageExtension:ext];
+                            BOOL isM3U = ([ext isEqualToString:@"m3u"] || [ext isEqualToString:@"m3u8"]);
+
+                            if (isAudio || isCover || isM3U) {
+                                NSString *destPath = [batchDir stringByAppendingPathComponent:safeName];
+                                if ([[NSFileManager defaultManager] createFileAtPath:destPath contents:nil attributes:nil]) {
+                                    activeFile = [NSFileHandle fileHandleForWritingAtPath:destPath];
+                                    if (activeFile) {
+                                        activeDestPath = destPath;
+                                        activeIsAudio = isAudio;
+                                        activeIsCover = isCover;
+                                        activeIsM3U = isM3U;
+                                    }
+                                }
+                            }
+                        }
+                        inPartBody = YES;
+                        continue;
                     }
-                    inPartBody = YES;
-                    continue;
                 }
             }
         } else {
             NSRange nextBoundary = [buf rangeOfData:crlfDelim options:0 range:NSMakeRange(0, buf.length)];
             if (nextBoundary.location != NSNotFound) {
-                if (activeFile && nextBoundary.location > 0) {
-                    [activeFile writeData:[buf subdataWithRange:NSMakeRange(0, nextBoundary.location)]];
-                }
-                if (activeFile) {
+                if (isTextField) {
+                    if (nextBoundary.location > 0) {
+                        [textFieldBuf appendBytes:buf.bytes length:nextBoundary.location];
+                    }
+                    if (currentFieldName.length > 0) {
+                        NSString *val = [[NSString alloc] initWithData:textFieldBuf encoding:NSUTF8StringEncoding];
+                        if (val) fields[currentFieldName] = val;
+                    }
+                    textFieldBuf = nil;
+                } else if (activeFile) {
+                    if (nextBoundary.location > 0) {
+                        [activeFile writeData:[buf subdataWithRange:NSMakeRange(0, nextBoundary.location)]];
+                    }
+                    [activeFile synchronizeFile];
                     [activeFile closeFile];
                     activeFile = nil;
-                    savedCount += 1;
+                    if (activeIsAudio && activeDestPath) [savedAudio addObject:activeDestPath];
+                    else if (activeIsCover && activeDestPath && !savedCover) savedCover = activeDestPath;
+                    else if (activeIsM3U && activeDestPath && !savedM3U) savedM3U = activeDestPath;
                 }
-                // Keep "\r\n--boundary" from index + 2 so delim matches next iteration cleanly
+
                 [buf replaceBytesInRange:NSMakeRange(0, nextBoundary.location + 2) withBytes:NULL length:0];
                 inPartBody = NO;
                 continue;
             } else if (buf.length > crlfDelim.length + 16) {
                 NSUInteger flushLen = buf.length - (crlfDelim.length + 16);
-                if (activeFile) {
+                if (isTextField) {
+                    if (textFieldBuf.length < 16384) {
+                        [textFieldBuf appendBytes:buf.bytes length:flushLen];
+                    }
+                } else if (activeFile) {
                     [activeFile writeData:[buf subdataWithRange:NSMakeRange(0, flushLen)]];
                 }
                 [buf replaceBytesInRange:NSMakeRange(0, flushLen) withBytes:NULL length:0];
@@ -319,13 +398,56 @@
     }
 
     if (activeFile) {
+        [activeFile synchronizeFile];
         [activeFile closeFile];
     }
-    return savedCount;
+
+    SILWiFiUploadBatch *batch = [[SILWiFiUploadBatch alloc] init];
+    batch.mode = fields[@"mode"] ?: @"tracks";
+    batch.albumName = fields[@"album"];
+    batch.artistName = fields[@"artist"];
+    batch.playlistName = fields[@"playlistName"];
+    batch.year = [fields[@"year"] integerValue];
+    batch.rating = [fields[@"rating"] integerValue];
+    batch.coverFilePath = savedCover;
+    batch.m3uFilePath = savedM3U;
+
+    // Move batch directory into clean named Album/Playlist folder if user specified one
+    NSString *folderLabel = nil;
+    if ([batch.mode isEqualToString:@"album"] && batch.albumName.length > 0) {
+        folderLabel = [self sanitizeFolderName:batch.albumName];
+    } else if ([batch.mode isEqualToString:@"playlist"] && batch.playlistName.length > 0) {
+        folderLabel = [self sanitizeFolderName:batch.playlistName];
+    }
+
+    if (folderLabel.length > 0 && savedAudio.count > 0) {
+        NSString *targetDir = [self.uploadDirectory stringByAppendingPathComponent:folderLabel];
+        NSFileManager *fm = [NSFileManager defaultManager];
+        [fm createDirectoryAtPath:targetDir withIntermediateDirectories:YES attributes:nil error:nil];
+        NSMutableArray<NSString *> *relocated = [NSMutableArray array];
+        for (NSString *src in savedAudio) {
+            NSString *dst = [targetDir stringByAppendingPathComponent:[src lastPathComponent]];
+            if ([fm fileExistsAtPath:dst]) [fm removeItemAtPath:dst error:nil];
+            if ([fm moveItemAtPath:src toPath:dst error:nil]) [relocated addObject:dst];
+            else [relocated addObject:src];
+        }
+        if (batch.coverFilePath.length > 0) {
+            NSString *dst = [targetDir stringByAppendingPathComponent:[batch.coverFilePath lastPathComponent]];
+            if ([fm fileExistsAtPath:dst]) [fm removeItemAtPath:dst error:nil];
+            if ([fm moveItemAtPath:batch.coverFilePath toPath:dst error:nil]) batch.coverFilePath = dst;
+        }
+        [fm removeItemAtPath:batchDir error:nil];
+        batch.savedAudioPaths = relocated;
+    } else {
+        batch.savedAudioPaths = savedAudio;
+    }
+
+    return batch;
 }
 
-- (NSString *)extractFilenameFromPartHeader:(NSString *)header {
-    NSRange r = [header rangeOfString:@"filename=\""];
+- (NSString *)extractParam:(NSString *)paramName fromPartHeader:(NSString *)header {
+    NSString *needle = [NSString stringWithFormat:@"%@=\"", paramName];
+    NSRange r = [header rangeOfString:needle options:NSCaseInsensitiveSearch];
     if (r.location == NSNotFound) return nil;
     NSUInteger start = r.location + r.length;
     NSRange end = [header rangeOfString:@"\"" options:0 range:NSMakeRange(start, header.length - start)];
@@ -339,27 +461,69 @@
         @"<meta name='viewport' content='width=device-width,initial-scale=1'>"
         @"<title>Silhouette Wi-Fi Import</title>"
         @"<style>"
-        @"body{font-family:-apple-system,Helvetica Neue,Arial,sans-serif;background:#dfe3e8;margin:0;padding:24px;color:#1c1f25;}"
-        @".card{max-width:560px;margin:20px auto;background:#f9fafc;border:1px solid #9aa1ac;border-radius:12px;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,0.14);}"
-        @".bar{background:linear-gradient(#f3f5f8,#cfd5de);border-bottom:1px solid #8a919b;padding:14px 18px;font-weight:bold;font-size:18px;}"
+        @"*{box-sizing:border-box;}"
+        @"body{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;background:#d8dce2;margin:0;padding:24px;color:#1c1f25;}"
+        @".card{max-width:640px;margin:16px auto;background:#f9fafc;border:1px solid #8a919b;border-radius:12px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,0.16);}"
+        @".bar{background:linear-gradient(#f5f7fa,#cfd5de);border-bottom:1px solid #8a919b;padding:14px 18px;font-weight:bold;font-size:18px;text-shadow:0 1px 0 #fff;}"
+        @".tabs{display:flex;background:#e6e9ef;border-bottom:1px solid #a8aeb8;}"
+        @".tab{flex:1;padding:11px 8px;text-align:center;font-weight:bold;font-size:14px;cursor:pointer;border-right:1px solid #b8bec8;color:#3c434f;}"
+        @".tab:last-child{border-right:none;}"
+        @".tab.active{background:#f9fafc;color:#1456b8;}"
         @".body{padding:20px;}"
-        @"input[type=file]{display:block;margin:14px 0;width:100%;}"
-        @"button{background:linear-gradient(#4a8bf5,#1a5fd0);color:#fff;border:1px solid #154ca8;border-radius:8px;padding:10px 18px;font-weight:bold;font-size:15px;cursor:pointer;}"
-        @"#status{margin-top:14px;font-size:14px;color:#3f4754;}"
+        @"label{display:block;font-size:12.5px;font-weight:bold;color:#4a515d;margin-top:12px;margin-bottom:4px;}"
+        @"input[type=text],input[type=number],select{width:100%;padding:8px 10px;border:1px solid #aeb4be;border-radius:6px;font-size:14px;background:#fff;}"
+        @"input[type=file]{display:block;margin:8px 0 4px;width:100%;}"
+        @".row2{display:flex;gap:12px;}"
+        @".row2>div{flex:1;}"
+        @"button{margin-top:16px;background:linear-gradient(#4a8bf5,#1a5fd0);color:#fff;border:1px solid #154ca8;border-radius:8px;padding:11px 20px;font-weight:bold;font-size:15px;cursor:pointer;}"
+        @"#status{margin-top:14px;padding:10px 12px;background:#eef1f6;border:1px solid #c3c8d0;border-radius:6px;font-size:13.5px;color:#2c323d;}"
+        @".hidden{display:none;}"
         @"</style></head><body>"
-        @"<div class='card'><div class='bar'>Silhouette Wi-Fi FLAC Import</div>"
-        @"<div class='body'><p>Select one or more <strong>.flac</strong> files from your Windows PC to stream directly to your iPad 2:</p>"
-        @"<input id='files' type='file' multiple accept='.flac'>"
+        @"<div class='card'><div class='bar'>Silhouette Wi-Fi Import (FLAC / ALAC / AAC / MP3 / WAV)</div>"
+        @"<div class='tabs'>"
+        @"<div class='tab active' onclick=\"setMode('tracks',this)\">Import Tracks</div>"
+        @"<div class='tab' onclick=\"setMode('album',this)\">Import Album</div>"
+        @"<div class='tab' onclick=\"setMode('playlist',this)\">Import Playlist</div>"
+        @"</div><div class='body'>"
+        @"<div id='albumFields' class='hidden'>"
+        @"<label>Album Name (optional override)</label><input id='album' type='text' placeholder='e.g. Kind of Blue'>"
+        @"<div class='row2'><div><label>Author / Artist</label><input id='artist' type='text' placeholder='e.g. Miles Davis'></div>"
+        @"<div><label>Year</label><input id='year' type='number' placeholder='1959'></div></div>"
+        @"</div>"
+        @"<div id='playlistFields' class='hidden'>"
+        @"<label>Playlist Name</label><input id='playlistName' type='text' placeholder='e.g. Late Night Mix'>"
+        @"<label>Author / Curator (optional)</label><input id='plArtist' type='text' placeholder='Optional'>"
+        @"</div>"
+        @"<div id='ratingField' class='hidden'>"
+        @"<label>Rating</label><select id='rating'><option value='0'>Unrated</option><option value='5'>5 Stars</option><option value='4'>4 Stars</option><option value='3'>3 Stars</option><option value='2'>2 Stars</option><option value='1'>1 Star</option></select>"
+        @"<label>Album / Playlist Cover Art (optional .jpg / .png)</label><input id='cover' type='file' accept='.jpg,.jpeg,.png'>"
+        @"</div>"
+        @"<label id='filesLabel'>Select Audio Files (.flac, .mp3, .aac, .m4a, .alac, .wav)</label>"
+        @"<input id='files' type='file' multiple accept='.flac,.mp3,.aac,.m4a,.alac,.wav'>"
+        @"<div id='folderWrap' class='hidden'><label>Or Select an Entire Folder (Tracks + Cover Art in one go)</label>"
+        @"<input id='folderFiles' type='file' webkitdirectory directory multiple></div>"
         @"<button onclick='upload()'>Upload to iPad 2</button>"
         @"<div id='status'>Ready.</div></div></div>"
         @"<script>"
+        @"var mode='tracks';"
+        @"function setMode(m,el){mode=m;var tabs=document.querySelectorAll('.tab');for(var i=0;i<tabs.length;i++)tabs[i].classList.remove('active');el.classList.add('active');"
+        @"document.getElementById('albumFields').className=(m==='album')?'':'hidden';"
+        @"document.getElementById('playlistFields').className=(m==='playlist')?'':'hidden';"
+        @"document.getElementById('ratingField').className=(m==='tracks')?'hidden':'';"
+        @"document.getElementById('folderWrap').className=(m==='tracks')?'hidden':'';}"
         @"function upload(){"
-        @"var inp=document.getElementById('files');if(!inp.files.length){alert('Choose .flac files first');return;}"
-        @"var fd=new FormData();for(var i=0;i<inp.files.length;i++){fd.append('files',inp.files[i]);}"
+        @"var f1=document.getElementById('files').files,f2=document.getElementById('folderFiles').files;"
+        @"var list=(f2&&f2.length)?f2:f1;if(!list||!list.length){alert('Choose audio files or a folder first');return;}"
+        @"var fd=new FormData();fd.append('mode',mode);"
+        @"if(mode==='album'){fd.append('album',document.getElementById('album').value);fd.append('artist',document.getElementById('artist').value);fd.append('year',document.getElementById('year').value);fd.append('rating',document.getElementById('rating').value);}"
+        @"if(mode==='playlist'){fd.append('playlistName',document.getElementById('playlistName').value);fd.append('artist',document.getElementById('plArtist').value);fd.append('rating',document.getElementById('rating').value);}"
+        @"var cov=document.getElementById('cover').files;if(cov&&cov.length){fd.append('cover',cov[0]);}"
+        @"for(var i=0;i<list.length;i++){fd.append('files',list[i]);}"
+        @"var st=document.getElementById('status');st.textContent='Uploading...';"
         @"var xhr=new XMLHttpRequest();xhr.open('POST','/upload',true);"
-        @"xhr.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round((e.loaded/e.total)*100);document.getElementById('status').textContent='Uploading: '+p+'%';}};"
-        @"xhr.onload=function(){if(xhr.status===200){var r=JSON.parse(xhr.responseText);document.getElementById('status').textContent='Saved '+r.saved+' FLAC file(s) and indexed library.';}else{document.getElementById('status').textContent='Upload failed ('+xhr.status+')';}};"
-        @"xhr.send(fd);}"
+        @"xhr.upload.onprogress=function(e){if(e.lengthComputable){st.textContent='Uploading: '+Math.round((e.loaded/e.total)*100)+'%';}};"
+        @"xhr.onload=function(){if(xhr.status===200){var r=JSON.parse(xhr.responseText);st.textContent='Saved '+r.saved+' track(s) ['+r.mode+'] and indexed on iPad 2.';}else{st.textContent='Upload failed ('+xhr.status+')';}};"
+        @"xhr.onerror=function(){st.textContent='Connection interrupted.';};xhr.send(fd);}"
         @"</script></body></html>";
 }
 

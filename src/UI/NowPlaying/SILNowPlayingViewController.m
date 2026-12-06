@@ -20,6 +20,8 @@
 @property (strong, nonatomic) UILabel *titleLabel;
 @property (strong, nonatomic) UILabel *artistAlbumLabel;
 @property (strong, nonatomic) UILabel *formatBadge;
+@property (strong, nonatomic) UIView *ratingBar;
+@property (strong, nonatomic) NSArray<UIButton *> *starButtons;
 
 @property (strong, nonatomic) UISlider *scrubber;
 @property (strong, nonatomic) UILabel *elapsedLabel;
@@ -143,6 +145,23 @@
     _formatBadge.layer.borderColor = [SILTheme darkSteelBorderColor].CGColor;
     [_controlsContainer addSubview:_formatBadge];
 
+    _ratingBar = [[UIView alloc] init];
+    _ratingBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [_controlsContainer addSubview:_ratingBar];
+
+    NSMutableArray<UIButton *> *stars = [NSMutableArray arrayWithCapacity:5];
+    for (NSInteger i = 1; i <= 5; i++) {
+        UIButton *sb = [UIButton buttonWithType:UIButtonTypeSystem];
+        sb.translatesAutoresizingMaskIntoConstraints = NO;
+        sb.tag = i;
+        [sb setImage:[SILIcons icon:SILIconStarEmpty size:16.0 color:[SILTheme secondaryTextColor]] forState:UIControlStateNormal];
+        sb.tintColor = [SILTheme secondaryTextColor];
+        [sb addTarget:self action:@selector(onTapStar:) forControlEvents:UIControlEventTouchUpInside];
+        [_ratingBar addSubview:sb];
+        [stars addObject:sb];
+    }
+    _starButtons = [stars copy];
+
     _scrubber = [[UISlider alloc] init];
     _scrubber.translatesAutoresizingMaskIntoConstraints = NO;
     _scrubber.tintColor = [SILTheme accentColor];
@@ -200,6 +219,31 @@
     [_controlsContainer addSubview:_queueButton];
 
     [NSLayoutConstraint activateConstraints:@[
+        [_starButtons[0].leadingAnchor constraintEqualToAnchor:_ratingBar.leadingAnchor],
+        [_starButtons[0].centerYAnchor constraintEqualToAnchor:_ratingBar.centerYAnchor],
+        [_starButtons[0].widthAnchor constraintEqualToConstant:28.0],
+        [_starButtons[0].heightAnchor constraintEqualToConstant:26.0],
+
+        [_starButtons[1].leadingAnchor constraintEqualToAnchor:_starButtons[0].trailingAnchor constant:3.0],
+        [_starButtons[1].centerYAnchor constraintEqualToAnchor:_ratingBar.centerYAnchor],
+        [_starButtons[1].widthAnchor constraintEqualToConstant:28.0],
+        [_starButtons[1].heightAnchor constraintEqualToConstant:26.0],
+
+        [_starButtons[2].leadingAnchor constraintEqualToAnchor:_starButtons[1].trailingAnchor constant:3.0],
+        [_starButtons[2].centerYAnchor constraintEqualToAnchor:_ratingBar.centerYAnchor],
+        [_starButtons[2].widthAnchor constraintEqualToConstant:28.0],
+        [_starButtons[2].heightAnchor constraintEqualToConstant:26.0],
+
+        [_starButtons[3].leadingAnchor constraintEqualToAnchor:_starButtons[2].trailingAnchor constant:3.0],
+        [_starButtons[3].centerYAnchor constraintEqualToAnchor:_ratingBar.centerYAnchor],
+        [_starButtons[3].widthAnchor constraintEqualToConstant:28.0],
+        [_starButtons[3].heightAnchor constraintEqualToConstant:26.0],
+
+        [_starButtons[4].leadingAnchor constraintEqualToAnchor:_starButtons[3].trailingAnchor constant:3.0],
+        [_starButtons[4].centerYAnchor constraintEqualToAnchor:_ratingBar.centerYAnchor],
+        [_starButtons[4].widthAnchor constraintEqualToConstant:28.0],
+        [_starButtons[4].heightAnchor constraintEqualToConstant:26.0],
+
         [_topAwningBar.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
         [_topAwningBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_topAwningBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
@@ -232,12 +276,17 @@
         [_artistAlbumLabel.leadingAnchor constraintEqualToAnchor:_controlsContainer.leadingAnchor],
         [_artistAlbumLabel.trailingAnchor constraintEqualToAnchor:_controlsContainer.trailingAnchor],
 
-        [_formatBadge.topAnchor constraintEqualToAnchor:_artistAlbumLabel.bottomAnchor constant:10.0],
+        [_formatBadge.topAnchor constraintEqualToAnchor:_artistAlbumLabel.bottomAnchor constant:8.0],
         [_formatBadge.centerXAnchor constraintEqualToAnchor:_controlsContainer.centerXAnchor],
         [_formatBadge.widthAnchor constraintGreaterThanOrEqualToConstant:88.0],
         [_formatBadge.heightAnchor constraintEqualToConstant:24.0],
 
-        [_scrubber.topAnchor constraintEqualToAnchor:_formatBadge.bottomAnchor constant:20.0],
+        [_ratingBar.topAnchor constraintEqualToAnchor:_formatBadge.bottomAnchor constant:8.0],
+        [_ratingBar.centerXAnchor constraintEqualToAnchor:_controlsContainer.centerXAnchor],
+        [_ratingBar.widthAnchor constraintEqualToConstant:152.0],
+        [_ratingBar.heightAnchor constraintEqualToConstant:26.0],
+
+        [_scrubber.topAnchor constraintEqualToAnchor:_ratingBar.bottomAnchor constant:12.0],
         [_scrubber.leadingAnchor constraintEqualToAnchor:_controlsContainer.leadingAnchor],
         [_scrubber.trailingAnchor constraintEqualToAnchor:_controlsContainer.trailingAnchor],
 
@@ -246,7 +295,7 @@
         [_remainingLabel.topAnchor constraintEqualToAnchor:_scrubber.bottomAnchor constant:4.0],
         [_remainingLabel.trailingAnchor constraintEqualToAnchor:_scrubber.trailingAnchor],
 
-        [_transportDock.topAnchor constraintEqualToAnchor:_elapsedLabel.bottomAnchor constant:18.0],
+        [_transportDock.topAnchor constraintEqualToAnchor:_elapsedLabel.bottomAnchor constant:14.0],
         [_transportDock.leadingAnchor constraintEqualToAnchor:_controlsContainer.leadingAnchor],
         [_transportDock.trailingAnchor constraintEqualToAnchor:_controlsContainer.trailingAnchor],
         [_transportDock.heightAnchor constraintEqualToConstant:76.0],
@@ -276,7 +325,7 @@
         [_repeatButton.widthAnchor constraintEqualToConstant:36.0],
         [_repeatButton.heightAnchor constraintEqualToConstant:36.0],
 
-        [_volumeView.topAnchor constraintEqualToAnchor:_transportDock.bottomAnchor constant:22.0],
+        [_volumeView.topAnchor constraintEqualToAnchor:_transportDock.bottomAnchor constant:16.0],
         [_volumeView.leadingAnchor constraintEqualToAnchor:_controlsContainer.leadingAnchor],
         [_volumeView.trailingAnchor constraintEqualToAnchor:_controlsContainer.trailingAnchor],
         [_volumeView.heightAnchor constraintEqualToConstant:34.0],
@@ -409,6 +458,16 @@
 
     self.shuffleButton.tintColor = svc.shuffleEnabled ? palette.primaryTint : [SILTheme secondaryTextColor];
     self.repeatButton.tintColor = (svc.repeatMode > 0) ? palette.primaryTint : [SILTheme secondaryTextColor];
+
+    NSInteger currentRating = t ? t.rating : 0;
+    UIImage *filledStar = [SILIcons icon:SILIconStarFilled size:16.0 color:palette.primaryTint];
+    UIImage *emptyStar = [SILIcons icon:SILIconStarEmpty size:16.0 color:[SILTheme secondaryTextColor]];
+    for (UIButton *sb in self.starButtons) {
+        BOOL active = (sb.tag <= currentRating);
+        [sb setImage:(active ? filledStar : emptyStar) forState:UIControlStateNormal];
+        sb.tintColor = active ? palette.primaryTint : [SILTheme secondaryTextColor];
+        sb.enabled = (t != nil);
+    }
 }
 
 - (NSString *)formatSeconds:(NSTimeInterval)sec {
@@ -429,6 +488,13 @@
 - (void)onToggleRepeat:(id)sender {
     [SILLibraryService sharedService].repeatMode = ([SILLibraryService sharedService].repeatMode + 1) % 3;
     [self refreshState];
+}
+
+- (void)onTapStar:(UIButton *)sender {
+    SILTrack *t = [[SILLibraryService sharedService] currentTrack];
+    if (!t) return;
+    NSInteger nextRating = (t.rating == sender.tag) ? 0 : sender.tag;
+    [[SILLibraryService sharedService] setRating:nextRating forTrack:t];
 }
 
 - (void)refreshTimeLabels {

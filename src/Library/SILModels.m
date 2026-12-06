@@ -10,14 +10,18 @@
 }
 
 - (NSString *)audioFormatBadge {
-    if (self.sampleRate <= 0 || self.bitsPerSample <= 0) {
-        return @"FLAC";
+    NSString *fmt = self.codec.length > 0 ? self.codec : @"AUDIO";
+    if (self.sampleRate <= 0) {
+        return fmt;
     }
     double khz = (double)self.sampleRate / 1000.0;
-    if (fmod(khz, 1.0) == 0.0) {
-        return [NSString stringWithFormat:@"FLAC %ld/%ld", (long)self.bitsPerSample, (long)khz];
+    NSString *khzStr = (fmod(khz, 1.0) == 0.0)
+        ? [NSString stringWithFormat:@"%ld", (long)khz]
+        : [NSString stringWithFormat:@"%.1f", khz];
+    if (self.bitsPerSample > 0) {
+        return [NSString stringWithFormat:@"%@ %ld/%@", fmt, (long)self.bitsPerSample, khzStr];
     }
-    return [NSString stringWithFormat:@"FLAC %ld/%.1f", (long)self.bitsPerSample, khz];
+    return [NSString stringWithFormat:@"%@ %@k", fmt, khzStr];
 }
 
 @end

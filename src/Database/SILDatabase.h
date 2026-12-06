@@ -13,6 +13,14 @@
 - (NSArray<SILTrack *> *)fetchAllTracks;
 - (NSArray<SILTrack *> *)fetchRecentlyPlayedTracksWithLimit:(NSInteger)limit;
 - (void)incrementPlayCountForTrackId:(int64_t)trackId atTimestamp:(NSTimeInterval)ts;
+- (void)updateRating:(NSInteger)rating forTrackId:(int64_t)trackId;
+- (void)applyBatchMetadataForPaths:(NSArray<NSString *> *)filePaths
+                             album:(NSString *)album
+                            artist:(NSString *)artist
+                              year:(NSInteger)year
+                            rating:(NSInteger)rating
+                       artworkHash:(NSString *)artworkHash;
+- (NSArray<SILTrack *> *)fetchTracksForFilePaths:(NSArray<NSString *> *)filePaths;
 
 - (NSArray<SILPlaylist *> *)fetchAllPlaylists;
 - (SILPlaylist *)createPlaylistNamed:(NSString *)name;

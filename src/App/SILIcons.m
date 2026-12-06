@@ -187,6 +187,28 @@
             [chev stroke];
             break;
         }
+        case SILIconStarFilled:
+        case SILIconStarEmpty: {
+            UIBezierPath *star = [UIBezierPath bezierPath];
+            CGFloat outerR = w * 0.46;
+            CGFloat innerR = w * 0.20;
+            for (NSInteger i = 0; i < 10; i++) {
+                CGFloat r = (i % 2 == 0) ? outerR : innerR;
+                CGFloat angle = -M_PI_2 + i * (M_PI / 5.0);
+                CGPoint pt = CGPointMake(midX + cos(angle) * r, midY + sin(angle) * r);
+                if (i == 0) [star moveToPoint:pt];
+                else [star addLineToPoint:pt];
+            }
+            [star closePath];
+            if (type == SILIconStarFilled) {
+                [star fill];
+            } else {
+                star.lineWidth = MAX(1.2, size * 0.08);
+                star.lineJoinStyle = kCGLineJoinRound;
+                [star stroke];
+            }
+            break;
+        }
     }
 
     UIImage *img = [UIGraphicsGetImageFromCurrentImageContext() imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];

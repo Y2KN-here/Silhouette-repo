@@ -15,7 +15,9 @@ typedef NS_ENUM(NSInteger, SILIconType) {
     SILIconQueue,
     SILIconEqualizer,
     SILIconImport,
-    SILIconChevronDown
+    SILIconChevronDown,
+    SILIconStarFilled,
+    SILIconStarEmpty
 };
 
 @interface SILIcons : NSObject

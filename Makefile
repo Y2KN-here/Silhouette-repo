@@ -30,6 +30,7 @@ Silhouette_FILES = \
 	src/Importer/SILWiFiUploadServer.m \
 	src/AudioEngine/SILRingBuffer.c \
 	src/Decoder/SILFLACDecoder.m \
+	src/Decoder/SILExtAudioDecoder.m \
 	src/AudioEngine/SILAudioEngine.m \
 	src/UI/Common/SILSilverChromeView.m \
 	src/UI/Common/SILMiniPlayerBar.m \
@@ -52,6 +53,7 @@ Silhouette_FRAMEWORKS = \
 	QuartzCore \
 	AudioToolbox \
 	CoreAudio \
+	CoreMedia \
 	AVFoundation \
 	MediaPlayer \
 	ImageIO
