@@ -1,7 +1,12 @@
 #include "SILRingBuffer.h"
 #include <stdlib.h>
 #include <string.h>
+#ifdef __APPLE__
 #include <libkern/OSAtomic.h>
+#define SIL_MEM_BARRIER() OSMemoryBarrier()
+#else
+#define SIL_MEM_BARRIER() __sync_synchronize()
+#endif
 
 bool SILRingBufferInit(SILRingBuffer *rb, uint32_t capacityPowerOfTwo) {
     if (!rb || capacityPowerOfTwo == 0 || (capacityPowerOfTwo & (capacityPowerOfTwo - 1)) != 0) {
@@ -35,13 +40,13 @@ void SILRingBufferReset(SILRingBuffer *rb) {
     if (!rb) return;
     rb->readIndex = 0;
     rb->writeIndex = 0;
-    OSMemoryBarrier();
+    SIL_MEM_BARRIER();
 }
 
 uint32_t SILRingBufferAvailableRead(const SILRingBuffer *rb) {
     uint32_t w = rb->writeIndex;
     uint32_t r = rb->readIndex;
-    OSMemoryBarrier();
+    SIL_MEM_BARRIER();
     return w - r;
 }
 
@@ -66,7 +71,7 @@ uint32_t SILRingBufferWrite(SILRingBuffer *rb, const float *leftIn, const float 
         memcpy(rb->right, rightIn + firstPart, secondPart * sizeof(float));
     }
 
-    OSMemoryBarrier();
+    SIL_MEM_BARRIER();
     rb->writeIndex += frames;
     return frames;
 }
@@ -88,7 +93,7 @@ uint32_t SILRingBufferRead(SILRingBuffer *rb, float *leftOut, float *rightOut, u
         memcpy(rightOut + firstPart, rb->right, secondPart * sizeof(float));
     }
 
-    OSMemoryBarrier();
+    SIL_MEM_BARRIER();
     rb->readIndex += frames;
     return frames;
 }

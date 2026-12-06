@@ -100,6 +100,15 @@
         @"  track_id INTEGER NOT NULL,"
         @"  FOREIGN KEY(playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,"
         @"  FOREIGN KEY(track_id) REFERENCES tracks(id) ON DELETE CASCADE"
+        @");"
+        @"CREATE TABLE IF NOT EXISTS queue_state ("
+        @"  position INTEGER PRIMARY KEY,"
+        @"  track_id INTEGER NOT NULL,"
+        @"  FOREIGN KEY(track_id) REFERENCES tracks(id) ON DELETE CASCADE"
+        @");"
+        @"CREATE TABLE IF NOT EXISTS kv_meta ("
+        @"  key TEXT PRIMARY KEY,"
+        @"  value TEXT"
         @");";
     return [self execSQL:schema];
 }
@@ -336,9 +345,38 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
     return pl;
 }
 
+- (void)renamePlaylistId:(int64_t)playlistId toName:(NSString *)name {
+    if (playlistId <= 0 || name.length == 0) return;
+    dispatch_sync(self.dbQueue, ^{
+        if (!self.db) return;
+        const char *sql = "UPDATE playlists SET name = ? WHERE id = ?;";
+        sqlite3_stmt *stmt = NULL;
+        if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+            SILBindText(stmt, 1, name);
+            sqlite3_bind_int64(stmt, 2, playlistId);
+            sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+        }
+    });
+}
+
+- (void)deletePlaylistId:(int64_t)playlistId {
+    if (playlistId <= 0) return;
+    dispatch_sync(self.dbQueue, ^{
+        if (!self.db) return;
+        const char *sql = "DELETE FROM playlists WHERE id = ?;";
+        sqlite3_stmt *stmt = NULL;
+        if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+            sqlite3_bind_int64(stmt, 1, playlistId);
+            sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+        }
+    });
+}
+
 - (void)addTrackId:(int64_t)trackId toPlaylistId:(int64_t)playlistId {
     if (trackId <= 0 || playlistId <= 0) return;
-    dispatch_async(self.dbQueue, ^{
+    dispatch_sync(self.dbQueue, ^{
         if (!self.db) return;
         const char *sql =
             "INSERT INTO playlist_items (playlist_id, position, track_id) "
@@ -351,6 +389,37 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
             sqlite3_step(stmt);
             sqlite3_finalize(stmt);
         }
+    });
+}
+
+- (void)replaceTracks:(NSArray<SILTrack *> *)tracks forPlaylistId:(int64_t)playlistId {
+    if (playlistId <= 0) return;
+    dispatch_sync(self.dbQueue, ^{
+        if (!self.db) return;
+        [self execSQL:@"BEGIN TRANSACTION;"];
+        const char *del = "DELETE FROM playlist_items WHERE playlist_id = ?;";
+        sqlite3_stmt *dstmt = NULL;
+        if (sqlite3_prepare_v2(self.db, del, -1, &dstmt, NULL) == SQLITE_OK) {
+            sqlite3_bind_int64(dstmt, 1, playlistId);
+            sqlite3_step(dstmt);
+            sqlite3_finalize(dstmt);
+        }
+
+        const char *ins = "INSERT INTO playlist_items (playlist_id, position, track_id) VALUES (?, ?, ?);";
+        sqlite3_stmt *istmt = NULL;
+        if (sqlite3_prepare_v2(self.db, ins, -1, &istmt, NULL) == SQLITE_OK) {
+            for (NSInteger i = 0; i < (NSInteger)tracks.count; i++) {
+                SILTrack *t = tracks[i];
+                if (t.trackId <= 0) continue;
+                sqlite3_bind_int64(istmt, 1, playlistId);
+                sqlite3_bind_int(istmt, 2, (int)i);
+                sqlite3_bind_int64(istmt, 3, t.trackId);
+                sqlite3_step(istmt);
+                sqlite3_reset(istmt);
+            }
+            sqlite3_finalize(istmt);
+        }
+        [self execSQL:@"COMMIT;"];
     });
 }
 
@@ -374,6 +443,99 @@ static void SILBindText(sqlite3_stmt *stmt, int idx, NSString *val) {
         }
     });
     return out;
+}
+
+- (void)saveQueueTracks:(NSArray<SILTrack *> *)tracks currentIndex:(NSInteger)currentIndex {
+    NSArray<SILTrack *> *snapshot = [tracks copy];
+    dispatch_async(self.dbQueue, ^{
+        if (!self.db) return;
+        [self execSQL:@"BEGIN TRANSACTION;"];
+        [self execSQL:@"DELETE FROM queue_state;"];
+        const char *ins = "INSERT INTO queue_state (position, track_id) VALUES (?, ?);";
+        sqlite3_stmt *stmt = NULL;
+        if (sqlite3_prepare_v2(self.db, ins, -1, &stmt, NULL) == SQLITE_OK) {
+            for (NSInteger i = 0; i < (NSInteger)snapshot.count; i++) {
+                SILTrack *t = snapshot[i];
+                if (t.trackId <= 0) continue;
+                sqlite3_bind_int(stmt, 1, (int)i);
+                sqlite3_bind_int64(stmt, 2, t.trackId);
+                sqlite3_step(stmt);
+                sqlite3_reset(stmt);
+            }
+            sqlite3_finalize(stmt);
+        }
+        NSString *idxStr = [NSString stringWithFormat:@"%ld", (long)currentIndex];
+        [self upsertMetaKeyUnlocked:@"current_queue_index" value:idxStr];
+        [self execSQL:@"COMMIT;"];
+    });
+}
+
+- (NSArray<SILTrack *> *)fetchSavedQueueTracksWithCurrentIndex:(NSInteger *)outCurrentIndex {
+    NSMutableArray<SILTrack *> *out = [NSMutableArray array];
+    dispatch_sync(self.dbQueue, ^{
+        if (!self.db) return;
+        const char *sql =
+            "SELECT t.id, t.file_path, t.title, t.artist, t.album_artist, t.album, t.genre, "
+            "t.track_number, t.disc_number, t.year, t.duration, t.sample_rate, t.bits_per_sample, "
+            "t.channels, t.artwork_hash, t.play_count, t.last_played "
+            "FROM queue_state qs JOIN tracks t ON qs.track_id = t.id "
+            "ORDER BY qs.position ASC;";
+        sqlite3_stmt *stmt = NULL;
+        if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+            while (sqlite3_step(stmt) == SQLITE_ROW) {
+                [out addObject:[self trackFromStmt:stmt]];
+            }
+            sqlite3_finalize(stmt);
+        }
+        if (outCurrentIndex) {
+            NSString *val = [self fetchMetaKeyUnlocked:@"current_queue_index"];
+            *outCurrentIndex = val.length > 0 ? [val integerValue] : NSNotFound;
+        }
+    });
+    return out;
+}
+
+- (void)upsertMetaKeyUnlocked:(NSString *)key value:(NSString *)value {
+    const char *sql = "INSERT INTO kv_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value;";
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+        SILBindText(stmt, 1, key);
+        SILBindText(stmt, 2, value ?: @"");
+        sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+    }
+}
+
+- (NSString *)fetchMetaKeyUnlocked:(NSString *)key {
+    const char *sql = "SELECT value FROM kv_meta WHERE key = ?;";
+    sqlite3_stmt *stmt = NULL;
+    NSString *res = nil;
+    if (sqlite3_prepare_v2(self.db, sql, -1, &stmt, NULL) == SQLITE_OK) {
+        SILBindText(stmt, 1, key);
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            res = SILColString(stmt, 0);
+        }
+        sqlite3_finalize(stmt);
+    }
+    return res;
+}
+
+- (void)setStringValue:(NSString *)value forMetaKey:(NSString *)key {
+    if (key.length == 0) return;
+    dispatch_async(self.dbQueue, ^{
+        if (!self.db) return;
+        [self upsertMetaKeyUnlocked:key value:value];
+    });
+}
+
+- (NSString *)stringValueForMetaKey:(NSString *)key {
+    if (key.length == 0) return nil;
+    __block NSString *res = nil;
+    dispatch_sync(self.dbQueue, ^{
+        if (!self.db) return;
+        res = [self fetchMetaKeyUnlocked:key];
+    });
+    return res;
 }
 
 @end

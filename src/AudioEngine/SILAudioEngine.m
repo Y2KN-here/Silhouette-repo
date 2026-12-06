@@ -17,6 +17,9 @@ typedef struct {
     volatile int32_t playing;
     volatile int32_t decoderEOF;
     volatile int32_t trackEnded;
+    volatile int32_t gaplessArmed;
+    volatile int32_t gaplessFired;
+    volatile uint64_t gaplessBoundaryFrame;
     volatile uint64_t playedOutputFrames;
     double outputSampleRate;
 } SILRenderContext;
@@ -46,12 +49,19 @@ static OSStatus SILAudioRenderCallback(void *inRefCon,
         uint32_t rem = inNumberFrames - got;
         memset(outL + got, 0, rem * sizeof(float));
         memset(outR + got, 0, rem * sizeof(float));
-        if (ctx->decoderEOF && SILRingBufferAvailableRead(&ctx->ringBuffer) == 0) {
+        if (ctx->decoderEOF && !ctx->gaplessArmed && SILRingBufferAvailableRead(&ctx->ringBuffer) == 0) {
             ctx->trackEnded = 1;
         }
     }
 
-    ctx->playedOutputFrames += got;
+    uint64_t newPlayed = ctx->playedOutputFrames + got;
+    if (ctx->gaplessArmed && newPlayed >= ctx->gaplessBoundaryFrame) {
+        newPlayed -= ctx->gaplessBoundaryFrame;
+        ctx->gaplessArmed = 0;
+        ctx->gaplessFired = 1;
+        OSMemoryBarrier();
+    }
+    ctx->playedOutputFrames = newPlayed;
     return noErr;
 }
 
@@ -72,6 +82,12 @@ static OSStatus SILAudioRenderCallback(void *inRefCon,
 @property (assign, nonatomic) BOOL seekRequested;
 @property (assign, nonatomic) NSTimeInterval pendingSeekSeconds;
 @property (assign, nonatomic) uint64_t seekBaseOutputFrames;
+
+@property (strong, nonatomic) SILTrack *queuedNextTrack;
+@property (strong, nonatomic) UIImage *queuedNextArtwork;
+@property (strong, nonatomic) SILTrack *pendingGaplessTrack;
+@property (strong, nonatomic) UIImage *pendingGaplessArtwork;
+@property (assign, nonatomic) BOOL gaplessPreloadedForCurrentTrack;
 
 @property (strong, nonatomic) NSTimer *uiTickTimer;
 @property (strong, nonatomic) SILTrack *currentTrack;
@@ -329,9 +345,18 @@ fail:
     SILRingBufferReset(&_renderCtx.ringBuffer);
     _renderCtx.decoderEOF = 0;
     _renderCtx.trackEnded = 0;
+    _renderCtx.gaplessArmed = 0;
+    _renderCtx.gaplessFired = 0;
+    _renderCtx.gaplessBoundaryFrame = 0;
     _renderCtx.playedOutputFrames = 0;
     self.seekBaseOutputFrames = 0;
     self.seekRequested = NO;
+
+    [_decodeCondition lock];
+    self.pendingGaplessTrack = nil;
+    self.pendingGaplessArtwork = nil;
+    self.gaplessPreloadedForCurrentTrack = NO;
+    [_decodeCondition unlock];
 
     self.activeDecoder = decoder;
     self.currentTrack = track;
@@ -345,6 +370,14 @@ fail:
     [self updateNowPlayingInfo];
     [self.delegate audioEngineDidChangePlayingState:YES];
     return YES;
+}
+
+- (void)setNextGaplessTrack:(SILTrack *)track artwork:(UIImage *)artwork {
+    [_decodeCondition lock];
+    self.queuedNextTrack = track;
+    self.queuedNextArtwork = artwork;
+    [_decodeCondition signal];
+    [_decodeCondition unlock];
 }
 
 - (void)pause {
@@ -374,6 +407,12 @@ fail:
     [self.activeDecoder close];
     self.activeDecoder = nil;
     self.currentTrack = nil;
+    [_decodeCondition lock];
+    self.queuedNextTrack = nil;
+    self.queuedNextArtwork = nil;
+    self.pendingGaplessTrack = nil;
+    self.pendingGaplessArtwork = nil;
+    [_decodeCondition unlock];
     SILRingBufferReset(&_renderCtx.ringBuffer);
     [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil;
     [self.delegate audioEngineDidChangePlayingState:NO];
@@ -405,7 +444,7 @@ fail:
     return t;
 }
 
-#pragma mark - Background Streaming Decode Thread
+#pragma mark - Background Streaming Decode Thread (with Gapless Pre-Buffering)
 
 - (void)startDecodeThread {
     self.decodeShouldStop = NO;
@@ -430,6 +469,8 @@ fail:
 
 - (void)decodeLoop {
     @autoreleasepool {
+        uint64_t decodedOutputFramesThisTrack = 0;
+
         while (true) {
             [_decodeCondition lock];
             if (self.decodeShouldStop) {
@@ -439,6 +480,11 @@ fail:
             if (self.seekRequested) {
                 NSTimeInterval targetSec = self.pendingSeekSeconds;
                 self.seekRequested = NO;
+                BOOL hadPendingGapless = self.gaplessPreloadedForCurrentTrack;
+                SILTrack *curTrack = self.currentTrack;
+                self.pendingGaplessTrack = nil;
+                self.pendingGaplessArtwork = nil;
+                self.gaplessPreloadedForCurrentTrack = NO;
                 [_decodeCondition unlock];
 
                 int32_t wasPlaying = _renderCtx.playing;
@@ -447,8 +493,21 @@ fail:
                 SILRingBufferReset(&_renderCtx.ringBuffer);
                 _renderCtx.decoderEOF = 0;
                 _renderCtx.trackEnded = 0;
+                _renderCtx.gaplessArmed = 0;
+                _renderCtx.gaplessFired = 0;
+                _renderCtx.gaplessBoundaryFrame = 0;
                 _renderCtx.playedOutputFrames = 0;
+
+                if (hadPendingGapless && curTrack.filePath.length > 0) {
+                    SILFLACDecoder *reopened = [[SILFLACDecoder alloc] init];
+                    if ([reopened openFileAtPath:curTrack.filePath outputSampleRate:self.outputSampleRate error:nil]) {
+                        [self.activeDecoder close];
+                        self.activeDecoder = reopened;
+                    }
+                }
+
                 self.seekBaseOutputFrames = (uint64_t)(targetSec * self.outputSampleRate);
+                decodedOutputFramesThisTrack = 0;
                 [self.activeDecoder seekToTimeSeconds:targetSec];
                 _renderCtx.playing = wasPlaying;
                 OSMemoryBarrier();
@@ -456,12 +515,49 @@ fail:
             }
             [_decodeCondition unlock];
 
-            uint32_t freeSpace = SILRingBufferAvailableWrite(&_renderCtx.ringBuffer);
-            if (freeSpace < kSILDecodeChunkFrames || self.activeDecoder.eofReached) {
-                if (self.activeDecoder.eofReached) {
-                    _renderCtx.decoderEOF = 1;
-                    OSMemoryBarrier();
+            if (self.activeDecoder.eofReached) {
+                [_decodeCondition lock];
+                SILTrack *nextTrack = (!self.gaplessPreloadedForCurrentTrack) ? self.queuedNextTrack : nil;
+                UIImage *nextArt = self.queuedNextArtwork;
+                [_decodeCondition unlock];
+
+                if (nextTrack && nextTrack.filePath.length > 0) {
+                    SILFLACDecoder *nextDec = [[SILFLACDecoder alloc] init];
+                    if ([nextDec openFileAtPath:nextTrack.filePath outputSampleRate:self.outputSampleRate error:nil]) {
+                        uint64_t boundary = self.seekBaseOutputFrames + decodedOutputFramesThisTrack;
+                        _renderCtx.gaplessBoundaryFrame = boundary;
+                        OSMemoryBarrier();
+                        _renderCtx.gaplessArmed = 1;
+                        _renderCtx.decoderEOF = 0;
+                        OSMemoryBarrier();
+
+                        [self.activeDecoder close];
+                        self.activeDecoder = nextDec;
+                        decodedOutputFramesThisTrack = 0;
+
+                        [_decodeCondition lock];
+                        self.pendingGaplessTrack = nextTrack;
+                        self.pendingGaplessArtwork = nextArt;
+                        self.queuedNextTrack = nil;
+                        self.queuedNextArtwork = nil;
+                        self.gaplessPreloadedForCurrentTrack = YES;
+                        [_decodeCondition unlock];
+                        continue;
+                    }
                 }
+
+                _renderCtx.decoderEOF = 1;
+                OSMemoryBarrier();
+                [_decodeCondition lock];
+                if (!self.decodeShouldStop && !self.seekRequested) {
+                    [_decodeCondition waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+                }
+                [_decodeCondition unlock];
+                continue;
+            }
+
+            uint32_t freeSpace = SILRingBufferAvailableWrite(&_renderCtx.ringBuffer);
+            if (freeSpace < kSILDecodeChunkFrames) {
                 [_decodeCondition lock];
                 if (!self.decodeShouldStop && !self.seekRequested) {
                     [_decodeCondition waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
@@ -475,20 +571,17 @@ fail:
                                                      maxOutputFrames:kSILDecodeChunkFrames];
             if (decoded > 0) {
                 SILRingBufferWrite(&_renderCtx.ringBuffer, _decodeScratchL, _decodeScratchR, decoded);
-            }
-            if (self.activeDecoder.eofReached) {
-                _renderCtx.decoderEOF = 1;
-                OSMemoryBarrier();
+                decodedOutputFramesThisTrack += decoded;
             }
         }
     }
 }
 
-#pragma mark - UI Timer & Track End Detection
+#pragma mark - UI Timer, Gapless Boundary & Track End Detection
 
 - (void)startUITickTimer {
     [self stopUITickTimer];
-    self.uiTickTimer = [NSTimer scheduledTimerWithTimeInterval:0.25
+    self.uiTickTimer = [NSTimer scheduledTimerWithTimeInterval:0.20
                                                         target:self
                                                       selector:@selector(onUITick:)
                                                       userInfo:nil
@@ -501,6 +594,27 @@ fail:
 }
 
 - (void)onUITick:(NSTimer *)timer {
+    if (_renderCtx.gaplessFired) {
+        _renderCtx.gaplessFired = 0;
+        OSMemoryBarrier();
+
+        [_decodeCondition lock];
+        SILTrack *newTrack = self.pendingGaplessTrack;
+        UIImage *newArt = self.pendingGaplessArtwork;
+        self.pendingGaplessTrack = nil;
+        self.pendingGaplessArtwork = nil;
+        self.gaplessPreloadedForCurrentTrack = NO;
+        [_decodeCondition unlock];
+
+        if (newTrack) {
+            self.seekBaseOutputFrames = 0;
+            self.currentTrack = newTrack;
+            self.currentArtwork = newArt;
+            [self updateNowPlayingInfo];
+            [self.delegate audioEngineDidTransitionGaplesslyToTrack:newTrack];
+        }
+    }
+
     if (_renderCtx.trackEnded) {
         _renderCtx.trackEnded = 0;
         _renderCtx.playing = 0;

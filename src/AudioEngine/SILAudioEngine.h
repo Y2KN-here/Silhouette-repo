@@ -7,6 +7,7 @@
 @protocol SILAudioEngineDelegate <NSObject>
 - (void)audioEngineDidUpdatePlaybackTime:(NSTimeInterval)currentTime;
 - (void)audioEngineDidFinishCurrentTrack;
+- (void)audioEngineDidTransitionGaplesslyToTrack:(SILTrack *)track;
 - (void)audioEngineDidChangePlayingState:(BOOL)isPlaying;
 - (void)audioEngineDidRequestNextTrack;
 - (void)audioEngineDidRequestPreviousTrack;
@@ -23,6 +24,7 @@
 @property (readonly, strong, nonatomic) SILTrack *currentTrack;
 
 - (BOOL)playTrack:(SILTrack *)track artwork:(UIImage *)artwork error:(NSError **)outError;
+- (void)setNextGaplessTrack:(SILTrack *)track artwork:(UIImage *)artwork;
 - (void)pause;
 - (void)resume;
 - (void)stop;

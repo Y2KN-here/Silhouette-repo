@@ -18,16 +18,21 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Up Next Queue";
-    self.view.backgroundColor = [SILTheme canvasBackgroundColor];
+    self.view.backgroundColor = [SILTheme steelTextureColor];
 
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Reorder"
-                                                                              style:UIBarButtonItemStylePlain
-                                                                             target:self
-                                                                             action:@selector(toggleReorder:)];
+    UIBarButtonItem *reorderBtn = [[UIBarButtonItem alloc] initWithTitle:@"Edit"
+                                                                   style:UIBarButtonItemStylePlain
+                                                                  target:self
+                                                                  action:@selector(toggleReorder:)];
+    UIBarButtonItem *clearBtn = [[UIBarButtonItem alloc] initWithTitle:@"Clear"
+                                                                 style:UIBarButtonItemStylePlain
+                                                                target:self
+                                                                action:@selector(onClearQueue:)];
+    self.navigationItem.rightBarButtonItems = @[reorderBtn, clearBtn];
 
     _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     _tableView.translatesAutoresizingMaskIntoConstraints = NO;
-    _tableView.backgroundColor = [SILTheme canvasBackgroundColor];
+    _tableView.backgroundColor = [SILTheme steelTextureColor];
     _tableView.separatorColor = [SILTheme subtleSeparatorColor];
     _tableView.dataSource = self;
     _tableView.delegate = self;
@@ -38,8 +43,9 @@
     _emptyLabel = [[UILabel alloc] init];
     _emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _emptyLabel.text = @"Playback queue is empty.";
-    _emptyLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
+    _emptyLabel.font = [UIFont boldSystemFontOfSize:15.0];
     _emptyLabel.textColor = [SILTheme secondaryTextColor];
+    [SILTheme applyEmbossedLabelStyle:_emptyLabel];
     [self.view addSubview:_emptyLabel];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -56,10 +62,14 @@
     [self reloadQueue];
 }
 
-- (void)toggleReorder:(id)sender {
+- (void)toggleReorder:(UIBarButtonItem *)sender {
     BOOL editing = !self.tableView.editing;
     [self.tableView setEditing:editing animated:YES];
-    self.navigationItem.rightBarButtonItem.title = editing ? @"Done" : @"Reorder";
+    sender.title = editing ? @"Done" : @"Edit";
+}
+
+- (void)onClearQueue:(id)sender {
+    [[SILLibraryService sharedService] clearQueue];
 }
 
 - (void)reloadQueue {
@@ -78,14 +88,14 @@
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cid];
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cid];
-        cell.textLabel.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightSemibold];
+        cell.textLabel.font = [UIFont boldSystemFontOfSize:15.5];
         cell.detailTextLabel.font = [UIFont systemFontOfSize:12.5];
     }
 
     SILLibraryService *svc = [SILLibraryService sharedService];
     SILTrack *t = svc.queueTracks[indexPath.row];
     BOOL isCurrent = (indexPath.row == svc.currentQueueIndex);
-    cell.backgroundColor = isCurrent ? [SILTheme selectedRowBackgroundColor] : [SILTheme canvasBackgroundColor];
+    cell.backgroundColor = isCurrent ? [SILTheme selectedRowBackgroundColor] : [SILTheme surfaceColor];
     cell.textLabel.textColor = isCurrent ? [SILTheme accentColor] : [SILTheme primaryTextColor];
     cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
     cell.textLabel.text = t.title;
@@ -98,16 +108,14 @@
     return YES;
 }
 
-- (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath {
-    return UITableViewCellEditingStyleNone;
-}
-
-- (BOOL)tableView:(UITableView *)tableView shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)indexPath {
-    return NO;
-}
-
 - (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
     [[SILLibraryService sharedService] moveQueueTrackFromIndex:sourceIndexPath.row toIndex:destinationIndexPath.row];
+}
+
+- (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)editingStyle forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (editingStyle == UITableViewCellEditingStyleDelete) {
+        [[SILLibraryService sharedService] removeQueueTrackAtIndex:indexPath.row];
+    }
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {

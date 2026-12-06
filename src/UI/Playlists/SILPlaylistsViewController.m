@@ -1,4 +1,5 @@
 #import "SILPlaylistsViewController.h"
+#import "SILPlaylistDetailViewController.h"
 #import "App/SILTheme.h"
 #import "Library/SILLibraryService.h"
 #import "Library/SILModels.h"
@@ -17,15 +18,15 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Playlists";
-    self.view.backgroundColor = [SILTheme canvasBackgroundColor];
+    self.view.backgroundColor = [SILTheme steelTextureColor];
 
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
                                                                                            target:self
                                                                                            action:@selector(onCreatePlaylist:)];
 
-    _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
+    _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleGrouped];
     _tableView.translatesAutoresizingMaskIntoConstraints = NO;
-    _tableView.backgroundColor = [SILTheme canvasBackgroundColor];
+    _tableView.backgroundColor = [SILTheme steelTextureColor];
     _tableView.separatorColor = [SILTheme subtleSeparatorColor];
     _tableView.dataSource = self;
     _tableView.delegate = self;
@@ -74,8 +75,8 @@
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cid];
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cid];
-        cell.backgroundColor = [SILTheme canvasBackgroundColor];
-        cell.textLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
+        cell.backgroundColor = [SILTheme surfaceColor];
+        cell.textLabel.font = [UIFont boldSystemFontOfSize:16.0];
         cell.textLabel.textColor = [SILTheme primaryTextColor];
         cell.detailTextLabel.font = [UIFont systemFontOfSize:13.0];
         cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
@@ -95,8 +96,22 @@
     return cell;
 }
 
+- (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
+    return self.playlists.count > 0;
+}
+
+- (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)editingStyle forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (editingStyle == UITableViewCellEditingStyleDelete && indexPath.row < (NSInteger)self.playlists.count) {
+        [[SILLibraryService sharedService] deletePlaylist:self.playlists[indexPath.row]];
+    }
+}
+
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.row < (NSInteger)self.playlists.count) {
+        SILPlaylistDetailViewController *detail = [[SILPlaylistDetailViewController alloc] initWithPlaylist:self.playlists[indexPath.row]];
+        [self.navigationController pushViewController:detail animated:YES];
+    }
 }
 
 @end

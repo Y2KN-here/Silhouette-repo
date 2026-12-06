@@ -40,13 +40,22 @@ extern NSString *const SILPlaybackTimeDidChangeNotification;
 - (void)playTrackAtQueueIndex:(NSInteger)index;
 - (void)playAlbum:(SILAlbum *)album startingAtIndex:(NSInteger)index;
 - (void)shuffleAlbum:(SILAlbum *)album;
+- (void)playTracks:(NSArray<SILTrack *> *)tracks startingAtIndex:(NSInteger)index;
 - (void)enqueueTrackNext:(SILTrack *)track;
 - (void)enqueueTrackAtEnd:(SILTrack *)track;
+- (void)removeQueueTrackAtIndex:(NSInteger)index;
+- (void)clearQueue;
+
 - (void)togglePlayPause;
 - (void)seekToTime:(NSTimeInterval)seconds;
 - (void)nextTrack;
 - (void)previousTrack;
 - (void)moveQueueTrackFromIndex:(NSInteger)fromIndex toIndex:(NSInteger)toIndex;
+
 - (void)createPlaylistNamed:(NSString *)name;
+- (void)renamePlaylist:(SILPlaylist *)playlist toName:(NSString *)name;
+- (void)deletePlaylist:(SILPlaylist *)playlist;
+- (NSArray<SILTrack *> *)tracksForPlaylist:(SILPlaylist *)playlist;
+- (void)updateTracks:(NSArray<SILTrack *> *)tracks forPlaylist:(SILPlaylist *)playlist;
 
 @end

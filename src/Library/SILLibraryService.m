@@ -58,7 +58,64 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
     [[SILArtworkManager sharedManager] configureCacheDirectory:artCache];
     [[SILFileImporter sharedImporter] ensureImportDirectoriesExist];
 
+    [self loadPersistedAudioSettings];
     [self reloadFromDatabase];
+    [self restoreSavedQueue];
+}
+
+- (void)loadPersistedAudioSettings {
+    SILDatabase *db = [SILDatabase sharedDatabase];
+    NSString *eqEnabledStr = [db stringValueForMetaKey:@"eq_enabled"];
+    BOOL eqEnabled = (eqEnabledStr.length > 0) ? [eqEnabledStr boolValue] : YES;
+    NSString *eqGainsStr = [db stringValueForMetaKey:@"eq_gains"];
+    NSMutableArray<NSNumber *> *gains = [NSMutableArray array];
+    if (eqGainsStr.length > 0) {
+        for (NSString *part in [eqGainsStr componentsSeparatedByString:@","]) {
+            [gains addObject:@([part floatValue])];
+        }
+    }
+    if (gains.count == 10) {
+        [[SILAudioEngine sharedEngine] setEqualizerEnabled:eqEnabled bandGains:gains];
+    } else {
+        [[SILAudioEngine sharedEngine] setEqualizerEnabled:eqEnabled bandGains:@[@0,@0,@0,@0,@0,@0,@0,@0,@0,@0]];
+    }
+
+    NSString *shufStr = [db stringValueForMetaKey:@"shuffle_enabled"];
+    if (shufStr.length > 0) _shuffleEnabled = [shufStr boolValue];
+    NSString *repStr = [db stringValueForMetaKey:@"repeat_mode"];
+    if (repStr.length > 0) _repeatMode = [repStr integerValue];
+}
+
+- (void)setShuffleEnabled:(BOOL)shuffleEnabled {
+    _shuffleEnabled = shuffleEnabled;
+    if (self.storageInitialized && !self.demoModeActive) {
+        [[SILDatabase sharedDatabase] setStringValue:(shuffleEnabled ? @"1" : @"0") forMetaKey:@"shuffle_enabled"];
+    }
+    [self stageNextGaplessTrack];
+}
+
+- (void)setRepeatMode:(NSInteger)repeatMode {
+    _repeatMode = repeatMode;
+    if (self.storageInitialized && !self.demoModeActive) {
+        [[SILDatabase sharedDatabase] setStringValue:[NSString stringWithFormat:@"%ld", (long)repeatMode] forMetaKey:@"repeat_mode"];
+    }
+    [self stageNextGaplessTrack];
+}
+
+- (void)restoreSavedQueue {
+    NSInteger savedIdx = NSNotFound;
+    NSArray<SILTrack *> *saved = [[SILDatabase sharedDatabase] fetchSavedQueueTracksWithCurrentIndex:&savedIdx];
+    if (saved.count > 0) {
+        [self.mutableQueue setArray:saved];
+        self.currentQueueIndex = (savedIdx >= 0 && savedIdx < (NSInteger)saved.count) ? savedIdx : 0;
+        [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
+    }
+}
+
+- (void)persistQueueState {
+    if (self.storageInitialized && !self.demoModeActive) {
+        [[SILDatabase sharedDatabase] saveQueueTracks:self.mutableQueue currentIndex:self.currentQueueIndex];
+    }
 }
 
 - (void)reloadFromDatabase {
@@ -227,6 +284,7 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
 
     if (!enabled) {
         [self reloadFromDatabase];
+        [self restoreSavedQueue];
         [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
         return;
     }
@@ -285,6 +343,29 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
     [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
+- (NSInteger)computeNextQueueIndex {
+    if (self.mutableQueue.count == 0 || self.currentQueueIndex == NSNotFound) return NSNotFound;
+    if (self.repeatMode == 2) return self.currentQueueIndex;
+    if (self.shuffleEnabled && self.mutableQueue.count > 1) return NSNotFound; // Shuffle selects dynamically on finish
+    NSInteger next = self.currentQueueIndex + 1;
+    if (next >= (NSInteger)self.mutableQueue.count) {
+        return (self.repeatMode == 1) ? 0 : NSNotFound;
+    }
+    return next;
+}
+
+- (void)stageNextGaplessTrack {
+    if (self.demoModeActive) return;
+    NSInteger nextIdx = [self computeNextQueueIndex];
+    if (nextIdx != NSNotFound && nextIdx < (NSInteger)self.mutableQueue.count) {
+        SILTrack *nextTrack = self.mutableQueue[nextIdx];
+        UIImage *nextArt = [self artworkForHash:nextTrack.artworkHash title:nextTrack.album size:CGSizeMake(320, 320)];
+        [[SILAudioEngine sharedEngine] setNextGaplessTrack:nextTrack artwork:nextArt];
+    } else {
+        [[SILAudioEngine sharedEngine] setNextGaplessTrack:nil artwork:nil];
+    }
+}
+
 - (void)playTrackAtQueueIndex:(NSInteger)index {
     if (index < 0 || index >= (NSInteger)self.mutableQueue.count) return;
     self.currentQueueIndex = index;
@@ -303,6 +384,7 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
         NSError *err = nil;
         if ([[SILAudioEngine sharedEngine] playTrack:t artwork:art error:&err]) {
             self.isPlaying = YES;
+            [self stageNextGaplessTrack];
         } else {
             self.isPlaying = NO;
         }
@@ -310,16 +392,19 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
         self.isPlaying = YES;
     }
 
+    [self persistQueueState];
     [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
-- (void)playAlbum:(SILAlbum *)album startingAtIndex:(NSInteger)index {
-    NSArray<SILTrack *> *albumTracks = [self tracksForAlbum:album];
-    if (albumTracks.count == 0) return;
-    [self.mutableQueue removeAllObjects];
-    [self.mutableQueue addObjectsFromArray:albumTracks];
-    NSInteger clamped = MAX(0, MIN(index, (NSInteger)albumTracks.count - 1));
+- (void)playTracks:(NSArray<SILTrack *> *)tracks startingAtIndex:(NSInteger)index {
+    if (tracks.count == 0) return;
+    [self.mutableQueue setArray:tracks];
+    NSInteger clamped = MAX(0, MIN(index, (NSInteger)tracks.count - 1));
     [self playTrackAtQueueIndex:clamped];
+}
+
+- (void)playAlbum:(SILAlbum *)album startingAtIndex:(NSInteger)index {
+    [self playTracks:[self tracksForAlbum:album] startingAtIndex:index];
 }
 
 - (void)shuffleAlbum:(SILAlbum *)album {
@@ -330,9 +415,7 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
         [shuffled exchangeObjectAtIndex:i withObjectAtIndex:j];
     }
     self.shuffleEnabled = YES;
-    [self.mutableQueue removeAllObjects];
-    [self.mutableQueue addObjectsFromArray:shuffled];
-    [self playTrackAtQueueIndex:0];
+    [self playTracks:shuffled startingAtIndex:0];
 }
 
 - (void)enqueueTrackNext:(SILTrack *)track {
@@ -344,6 +427,8 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
     }
     NSInteger insertIdx = MIN((NSInteger)self.mutableQueue.count, self.currentQueueIndex + 1);
     [self.mutableQueue insertObject:track atIndex:insertIdx];
+    [self persistQueueState];
+    [self stageNextGaplessTrack];
     [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
@@ -353,8 +438,41 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
     if (self.currentQueueIndex == NSNotFound) {
         [self playTrackAtQueueIndex:0];
     } else {
+        [self persistQueueState];
+        [self stageNextGaplessTrack];
         [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
     }
+}
+
+- (void)removeQueueTrackAtIndex:(NSInteger)index {
+    if (index < 0 || index >= (NSInteger)self.mutableQueue.count) return;
+    BOOL removingCurrent = (index == self.currentQueueIndex);
+    [self.mutableQueue removeObjectAtIndex:index];
+
+    if (self.mutableQueue.count == 0) {
+        [self clearQueue];
+        return;
+    }
+    if (index < self.currentQueueIndex) {
+        self.currentQueueIndex -= 1;
+    } else if (removingCurrent) {
+        NSInteger next = MIN(index, (NSInteger)self.mutableQueue.count - 1);
+        [self playTrackAtQueueIndex:next];
+        return;
+    }
+    [self persistQueueState];
+    [self stageNextGaplessTrack];
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
+}
+
+- (void)clearQueue {
+    [[SILAudioEngine sharedEngine] stop];
+    [self.mutableQueue removeAllObjects];
+    self.currentQueueIndex = NSNotFound;
+    self.isPlaying = NO;
+    self.currentTime = 0.0;
+    [self persistQueueState];
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
 - (void)togglePlayPause {
@@ -435,6 +553,8 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
     } else if (fromIndex > self.currentQueueIndex && toIndex <= self.currentQueueIndex) {
         self.currentQueueIndex += 1;
     }
+    [self persistQueueState];
+    [self stageNextGaplessTrack];
     [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
@@ -459,11 +579,71 @@ NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChang
     [[NSNotificationCenter defaultCenter] postNotificationName:SILLibraryDidChangeNotification object:self];
 }
 
+- (void)renamePlaylist:(SILPlaylist *)playlist toName:(NSString *)name {
+    NSString *trimmed = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!playlist || trimmed.length == 0) return;
+    if (!self.demoModeActive && self.storageInitialized) {
+        [[SILDatabase sharedDatabase] renamePlaylistId:playlist.playlistId toName:trimmed];
+        [self reloadFromDatabase];
+    } else {
+        playlist.name = trimmed;
+        [[NSNotificationCenter defaultCenter] postNotificationName:SILLibraryDidChangeNotification object:self];
+    }
+}
+
+- (void)deletePlaylist:(SILPlaylist *)playlist {
+    if (!playlist) return;
+    if (!self.demoModeActive && self.storageInitialized) {
+        [[SILDatabase sharedDatabase] deletePlaylistId:playlist.playlistId];
+        [self reloadFromDatabase];
+    } else {
+        [self.mutablePlaylists removeObject:playlist];
+        [[NSNotificationCenter defaultCenter] postNotificationName:SILLibraryDidChangeNotification object:self];
+    }
+}
+
+- (NSArray<SILTrack *> *)tracksForPlaylist:(SILPlaylist *)playlist {
+    if (!playlist) return @[];
+    if (!self.demoModeActive && self.storageInitialized) {
+        return [[SILDatabase sharedDatabase] fetchTracksForPlaylistId:playlist.playlistId];
+    }
+    return @[];
+}
+
+- (void)updateTracks:(NSArray<SILTrack *> *)tracks forPlaylist:(SILPlaylist *)playlist {
+    if (!playlist || self.demoModeActive || !self.storageInitialized) return;
+    [[SILDatabase sharedDatabase] replaceTracks:tracks forPlaylistId:playlist.playlistId];
+    [self reloadFromDatabase];
+}
+
 #pragma mark - SILAudioEngineDelegate
 
 - (void)audioEngineDidUpdatePlaybackTime:(NSTimeInterval)currentTime {
     self.currentTime = currentTime;
     [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackTimeDidChangeNotification object:self];
+}
+
+- (void)audioEngineDidTransitionGaplesslyToTrack:(SILTrack *)track {
+    NSInteger nextIdx = [self computeNextQueueIndex];
+    if (nextIdx != NSNotFound && nextIdx < (NSInteger)self.mutableQueue.count) {
+        self.currentQueueIndex = nextIdx;
+    }
+    self.currentTime = 0.0;
+    self.isPlaying = YES;
+
+    SILTrack *cur = [self currentTrack];
+    if (cur) {
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        cur.playCount += 1;
+        cur.lastPlayedTimestamp = now;
+        if (cur.trackId > 0) {
+            [[SILDatabase sharedDatabase] incrementPlayCountForTrackId:cur.trackId atTimestamp:now];
+        }
+    }
+
+    [self persistQueueState];
+    [self stageNextGaplessTrack];
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
 - (void)audioEngineDidFinishCurrentTrack {

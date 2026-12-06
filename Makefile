@@ -27,6 +27,7 @@ Silhouette_FILES = \
 	src/Metadata/SILFLACMetadataReader.m \
 	src/Artwork/SILArtworkManager.m \
 	src/Importer/SILFileImporter.m \
+	src/Importer/SILWiFiUploadServer.m \
 	src/AudioEngine/SILRingBuffer.c \
 	src/Decoder/SILFLACDecoder.m \
 	src/AudioEngine/SILAudioEngine.m \
@@ -38,6 +39,7 @@ Silhouette_FILES = \
 	src/UI/Library/SILRecentViewController.m \
 	src/UI/CoverFlow/SILCoverFlowViewController.m \
 	src/UI/Playlists/SILPlaylistsViewController.m \
+	src/UI/Playlists/SILPlaylistDetailViewController.m \
 	src/UI/NowPlaying/SILNowPlayingViewController.m \
 	src/UI/Queue/SILQueueViewController.m \
 	src/UI/Equalizer/SILEqualizerViewController.m \

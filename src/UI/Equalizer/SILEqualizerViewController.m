@@ -1,6 +1,7 @@
 #import "SILEqualizerViewController.h"
 #import "App/SILTheme.h"
 #import "AudioEngine/SILAudioEngine.h"
+#import "Database/SILDatabase.h"
 
 @interface SILEqualizerViewController ()
 @property (strong, nonatomic) UIView *topCard;
@@ -23,7 +24,7 @@
     self.bandGainLabels = [NSMutableArray array];
 
     [self buildUI];
-    [self applyPresetIndex:0];
+    [self loadPersistedEQState];
 }
 
 - (void)buildUI {
@@ -35,8 +36,9 @@
     UILabel *eqLbl = [[UILabel alloc] init];
     eqLbl.translatesAutoresizingMaskIntoConstraints = NO;
     eqLbl.text = @"10-Band Equaliser (AudioUnit NBandEQ)";
-    eqLbl.font = [UIFont systemFontOfSize:16.5 weight:UIFontWeightSemibold];
+    eqLbl.font = [UIFont boldSystemFontOfSize:16.5];
     eqLbl.textColor = [SILTheme primaryTextColor];
+    [SILTheme applyEmbossedLabelStyle:eqLbl];
     [_topCard addSubview:eqLbl];
 
     _enableSwitch = [[UISwitch alloc] init];
@@ -46,7 +48,7 @@
     [_enableSwitch addTarget:self action:@selector(onToggleEnable:) forControlEvents:UIControlEventValueChanged];
     [_topCard addSubview:_enableSwitch];
 
-    _presetControl = [[UISegmentedControl alloc] initWithItems:@[@"Flat", @"Acoustic", @"Bass", @"Jazz", @"Rock", @"Vocal"]];
+    _presetControl = [[UISegmentedControl alloc] initWithItems:@[@"Flat", @"Acoustic", @"Bass", @"Jazz", @"Rock", @"Vocal", @"Custom"]];
     _presetControl.translatesAutoresizingMaskIntoConstraints = NO;
     _presetControl.selectedSegmentIndex = 0;
     _presetControl.tintColor = [SILTheme accentColor];
@@ -82,7 +84,7 @@
 
     for (NSInteger i = 0; i < (NSInteger)self.bandNames.count; i++) {
         UILabel *gainLbl = [[UILabel alloc] init];
-        gainLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
+        gainLbl.font = [UIFont boldSystemFontOfSize:11.0];
         gainLbl.textColor = [SILTheme secondaryTextColor];
         gainLbl.textAlignment = NSTextAlignmentCenter;
         gainLbl.text = @"0 dB";
@@ -102,7 +104,7 @@
 
         UILabel *freqLbl = [[UILabel alloc] init];
         freqLbl.tag = 1000 + i;
-        freqLbl.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
+        freqLbl.font = [UIFont boldSystemFontOfSize:12.0];
         freqLbl.textColor = [SILTheme primaryTextColor];
         freqLbl.textAlignment = NSTextAlignmentCenter;
         freqLbl.text = self.bandNames[i];
@@ -133,26 +135,60 @@
     }
 }
 
+- (void)loadPersistedEQState {
+    SILDatabase *db = [SILDatabase sharedDatabase];
+    NSString *enStr = [db stringValueForMetaKey:@"eq_enabled"];
+    BOOL enabled = (enStr.length > 0) ? [enStr boolValue] : YES;
+    self.enableSwitch.on = enabled;
+    for (UISlider *s in self.bandSliders) {
+        s.enabled = enabled;
+        s.alpha = enabled ? 1.0f : 0.45f;
+    }
+
+    NSString *presetStr = [db stringValueForMetaKey:@"eq_preset"];
+    NSInteger presetIdx = (presetStr.length > 0) ? [presetStr integerValue] : 0;
+    if (presetIdx >= 0 && presetIdx < (NSInteger)self.presetControl.numberOfSegments) {
+        self.presetControl.selectedSegmentIndex = presetIdx;
+    }
+
+    NSString *gainsStr = [db stringValueForMetaKey:@"eq_gains"];
+    NSArray<NSString *> *parts = gainsStr.length > 0 ? [gainsStr componentsSeparatedByString:@","] : nil;
+    if (parts.count == 10) {
+        for (NSInteger i = 0; i < 10; i++) {
+            float val = [parts[i] floatValue];
+            self.bandSliders[i].value = val;
+            [self updateGainLabelAtIndex:i value:val];
+        }
+        [self pushAndPersistGains];
+    } else {
+        [self applyPresetIndex:0];
+    }
+}
+
 - (void)onToggleEnable:(UISwitch *)sw {
     for (UISlider *s in self.bandSliders) {
         s.enabled = sw.isOn;
         s.alpha = sw.isOn ? 1.0f : 0.45f;
     }
-    [self pushGainsToAudioEngine];
+    [self pushAndPersistGains];
 }
 
 - (void)onPresetChanged:(UISegmentedControl *)seg {
+    if (seg.selectedSegmentIndex == 6) {
+        [self pushAndPersistGains];
+        return;
+    }
     [self applyPresetIndex:seg.selectedSegmentIndex];
 }
 
 - (void)applyPresetIndex:(NSInteger)index {
     NSArray<NSArray<NSNumber *> *> *presets = @[
-        @[@0, @0, @0, @0, @0, @0, @0, @0, @0, @0],             // Flat
-        @[@3, @3, @2, @0, @1, @1, @2, @3, @3, @2],             // Acoustic
-        @[@6, @5, @4, @2, @0, @0, @0, @0, @0, @0],             // Bass
-        @[@3, @2, @1, @2, @-1, @-1, @0, @2, @3, @3],           // Jazz
-        @[@4, @3, @1, @-1, @-2, @0, @2, @3, @4, @4],           // Rock
-        @[@-2, @-1, @0, @2, @4, @4, @3, @1, @0, @-1]           // Vocal
+        @[@0, @0, @0, @0, @0, @0, @0, @0, @0, @0],
+        @[@3, @3, @2, @0, @1, @1, @2, @3, @3, @2],
+        @[@6, @5, @4, @2, @0, @0, @0, @0, @0, @0],
+        @[@3, @2, @1, @2, @-1, @-1, @0, @2, @3, @3],
+        @[@4, @3, @1, @-1, @-2, @0, @2, @3, @4, @4],
+        @[@-2, @-1, @0, @2, @4, @4, @3, @1, @0, @-1]
     ];
     NSArray<NSNumber *> *gains = presets[MAX(0, MIN((NSInteger)presets.count - 1, index))];
     for (NSInteger i = 0; i < (NSInteger)self.bandSliders.count; i++) {
@@ -160,20 +196,27 @@
         self.bandSliders[i].value = val;
         [self updateGainLabelAtIndex:i value:val];
     }
-    [self pushGainsToAudioEngine];
+    [self pushAndPersistGains];
 }
 
 - (void)onSliderChanged:(UISlider *)slider {
+    self.presetControl.selectedSegmentIndex = 6; // Custom
     [self updateGainLabelAtIndex:slider.tag value:slider.value];
-    [self pushGainsToAudioEngine];
+    [self pushAndPersistGains];
 }
 
-- (void)pushGainsToAudioEngine {
+- (void)pushAndPersistGains {
     NSMutableArray<NSNumber *> *gains = [NSMutableArray arrayWithCapacity:self.bandSliders.count];
+    NSMutableArray<NSString *> *strs = [NSMutableArray arrayWithCapacity:self.bandSliders.count];
     for (UISlider *s in self.bandSliders) {
         [gains addObject:@(s.value)];
+        [strs addObject:[NSString stringWithFormat:@"%.2f", s.value]];
     }
     [[SILAudioEngine sharedEngine] setEqualizerEnabled:self.enableSwitch.isOn bandGains:gains];
+    SILDatabase *db = [SILDatabase sharedDatabase];
+    [db setStringValue:(self.enableSwitch.isOn ? @"1" : @"0") forMetaKey:@"eq_enabled"];
+    [db setStringValue:[NSString stringWithFormat:@"%ld", (long)self.presetControl.selectedSegmentIndex] forMetaKey:@"eq_preset"];
+    [db setStringValue:[strs componentsJoinedByString:@","] forMetaKey:@"eq_gains"];
 }
 
 - (void)updateGainLabelAtIndex:(NSInteger)idx value:(float)val {
