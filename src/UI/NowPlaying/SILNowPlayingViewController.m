@@ -40,6 +40,7 @@
 @property (strong, nonatomic) NSArray<NSLayoutConstraint *> *portraitConstraints;
 @property (strong, nonatomic) NSArray<NSLayoutConstraint *> *landscapeConstraints;
 @property (strong, nonatomic) SILAmbientPalette *currentPalette;
+@property (assign, nonatomic) BOOL isScrubbing;
 @end
 
 @implementation SILNowPlayingViewController
@@ -64,6 +65,7 @@
 
     [self buildUI];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refreshState) name:SILPlaybackStateDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refreshTimeLabels) name:SILPlaybackTimeDidChangeNotification object:nil];
     [self refreshState];
 }
 
@@ -144,7 +146,9 @@
     _scrubber = [[UISlider alloc] init];
     _scrubber.translatesAutoresizingMaskIntoConstraints = NO;
     _scrubber.tintColor = [SILTheme accentColor];
+    [_scrubber addTarget:self action:@selector(onScrubStart:) forControlEvents:UIControlEventTouchDown];
     [_scrubber addTarget:self action:@selector(onScrubChanged:) forControlEvents:UIControlEventValueChanged];
+    [_scrubber addTarget:self action:@selector(onScrubEnd:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     [_controlsContainer addSubview:_scrubber];
 
     _elapsedLabel = [[UILabel alloc] init];
@@ -427,12 +431,38 @@
     [self refreshState];
 }
 
+- (void)refreshTimeLabels {
+    if (self.isScrubbing) return;
+    SILLibraryService *svc = [SILLibraryService sharedService];
+    SILTrack *t = [svc currentTrack];
+    if (t && t.duration > 0) {
+        CGFloat ratio = (CGFloat)(svc.currentTime / t.duration);
+        self.scrubber.value = MAX(0.0f, MIN(1.0f, ratio));
+        self.elapsedLabel.text = [self formatSeconds:svc.currentTime];
+        self.remainingLabel.text = [NSString stringWithFormat:@"-%@", [self formatSeconds:MAX(0.0, t.duration - svc.currentTime)]];
+    }
+}
+
+- (void)onScrubStart:(UISlider *)slider {
+    self.isScrubbing = YES;
+}
+
 - (void)onScrubChanged:(UISlider *)slider {
     SILLibraryService *svc = [SILLibraryService sharedService];
     SILTrack *t = [svc currentTrack];
     if (t && t.duration > 0) {
-        svc.currentTime = t.duration * slider.value;
-        [self refreshState];
+        NSTimeInterval preview = t.duration * slider.value;
+        self.elapsedLabel.text = [self formatSeconds:preview];
+        self.remainingLabel.text = [NSString stringWithFormat:@"-%@", [self formatSeconds:MAX(0.0, t.duration - preview)]];
+    }
+}
+
+- (void)onScrubEnd:(UISlider *)slider {
+    self.isScrubbing = NO;
+    SILLibraryService *svc = [SILLibraryService sharedService];
+    SILTrack *t = [svc currentTrack];
+    if (t && t.duration > 0) {
+        [svc seekToTime:(t.duration * slider.value)];
     }
 }
 

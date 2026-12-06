@@ -27,6 +27,9 @@ Silhouette_FILES = \
 	src/Metadata/SILFLACMetadataReader.m \
 	src/Artwork/SILArtworkManager.m \
 	src/Importer/SILFileImporter.m \
+	src/AudioEngine/SILRingBuffer.c \
+	src/Decoder/SILFLACDecoder.m \
+	src/AudioEngine/SILAudioEngine.m \
 	src/UI/Common/SILSilverChromeView.m \
 	src/UI/Common/SILMiniPlayerBar.m \
 	src/UI/Library/SILAlbumsViewController.m \

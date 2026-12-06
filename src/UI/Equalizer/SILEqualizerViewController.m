@@ -1,5 +1,6 @@
 #import "SILEqualizerViewController.h"
 #import "App/SILTheme.h"
+#import "AudioEngine/SILAudioEngine.h"
 
 @interface SILEqualizerViewController ()
 @property (strong, nonatomic) UIView *topCard;
@@ -137,6 +138,7 @@
         s.enabled = sw.isOn;
         s.alpha = sw.isOn ? 1.0f : 0.45f;
     }
+    [self pushGainsToAudioEngine];
 }
 
 - (void)onPresetChanged:(UISegmentedControl *)seg {
@@ -158,10 +160,20 @@
         self.bandSliders[i].value = val;
         [self updateGainLabelAtIndex:i value:val];
     }
+    [self pushGainsToAudioEngine];
 }
 
 - (void)onSliderChanged:(UISlider *)slider {
     [self updateGainLabelAtIndex:slider.tag value:slider.value];
+    [self pushGainsToAudioEngine];
+}
+
+- (void)pushGainsToAudioEngine {
+    NSMutableArray<NSNumber *> *gains = [NSMutableArray arrayWithCapacity:self.bandSliders.count];
+    for (UISlider *s in self.bandSliders) {
+        [gains addObject:@(s.value)];
+    }
+    [[SILAudioEngine sharedEngine] setEqualizerEnabled:self.enableSwitch.isOn bandGains:gains];
 }
 
 - (void)updateGainLabelAtIndex:(NSInteger)idx value:(float)val {

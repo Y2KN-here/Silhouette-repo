@@ -3,11 +3,13 @@
 #import "Database/SILDatabase.h"
 #import "Artwork/SILArtworkManager.h"
 #import "Importer/SILFileImporter.h"
+#import "AudioEngine/SILAudioEngine.h"
 
 NSString *const SILLibraryDidChangeNotification = @"SILLibraryDidChangeNotification";
 NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidChangeNotification";
+NSString *const SILPlaybackTimeDidChangeNotification = @"SILPlaybackTimeDidChangeNotification";
 
-@interface SILLibraryService ()
+@interface SILLibraryService () <SILAudioEngineDelegate>
 @property (strong, nonatomic) NSMutableArray<SILTrack *> *mutableTracks;
 @property (strong, nonatomic) NSMutableArray<SILAlbum *> *mutableAlbums;
 @property (strong, nonatomic) NSMutableArray<SILArtist *> *mutableArtists;
@@ -37,6 +39,7 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
         _mutablePlaylists = [NSMutableArray array];
         _mutableQueue = [NSMutableArray array];
         _currentQueueIndex = NSNotFound;
+        [SILAudioEngine sharedEngine].delegate = self;
     }
     return self;
 }
@@ -158,6 +161,23 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
     return played;
 }
 
+- (NSArray<SILAlbum *> *)recentlyPlayedAlbums {
+    NSArray<SILTrack *> *recentTracks = [self recentlyPlayedTracks];
+    NSMutableDictionary<NSString *, SILAlbum *> *lookup = [NSMutableDictionary dictionary];
+    for (SILAlbum *a in self.mutableAlbums) {
+        lookup[a.title] = a;
+    }
+    NSMutableArray<SILAlbum *> *albums = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (SILTrack *t in recentTracks) {
+        if (t.album.length > 0 && ![seen containsObject:t.album] && lookup[t.album]) {
+            [seen addObject:t.album];
+            [albums addObject:lookup[t.album]];
+        }
+    }
+    return albums;
+}
+
 - (SILTrack *)currentTrack {
     if (self.currentQueueIndex >= 0 && self.currentQueueIndex < (NSInteger)self.mutableQueue.count) {
         return self.mutableQueue[self.currentQueueIndex];
@@ -198,6 +218,7 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
 }
 
 - (void)toggleDemoPreviewTracks:(BOOL)enabled {
+    [[SILAudioEngine sharedEngine] stop];
     self.demoModeActive = enabled;
     [self.mutableQueue removeAllObjects];
     self.currentQueueIndex = NSNotFound;
@@ -268,14 +289,27 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
     if (index < 0 || index >= (NSInteger)self.mutableQueue.count) return;
     self.currentQueueIndex = index;
     self.currentTime = 0.0;
-    self.isPlaying = YES;
     SILTrack *t = self.mutableQueue[index];
+
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
     t.playCount += 1;
     t.lastPlayedTimestamp = now;
-    if (!self.demoModeActive && t.trackId > 0) {
-        [[SILDatabase sharedDatabase] incrementPlayCountForTrackId:t.trackId atTimestamp:now];
+
+    if (!self.demoModeActive && t.filePath.length > 0) {
+        if (t.trackId > 0) {
+            [[SILDatabase sharedDatabase] incrementPlayCountForTrackId:t.trackId atTimestamp:now];
+        }
+        UIImage *art = [self artworkForHash:t.artworkHash title:t.album size:CGSizeMake(320, 320)];
+        NSError *err = nil;
+        if ([[SILAudioEngine sharedEngine] playTrack:t artwork:art error:&err]) {
+            self.isPlaying = YES;
+        } else {
+            self.isPlaying = NO;
+        }
+    } else {
+        self.isPlaying = YES;
     }
+
     [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
 }
 
@@ -288,23 +322,99 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
     [self playTrackAtQueueIndex:clamped];
 }
 
-- (void)togglePlayPause {
-    if (![self currentTrack]) return;
-    self.isPlaying = !self.isPlaying;
+- (void)shuffleAlbum:(SILAlbum *)album {
+    NSMutableArray<SILTrack *> *shuffled = [[self tracksForAlbum:album] mutableCopy];
+    if (shuffled.count == 0) return;
+    for (NSUInteger i = shuffled.count - 1; i > 0; i--) {
+        NSUInteger j = arc4random_uniform((uint32_t)(i + 1));
+        [shuffled exchangeObjectAtIndex:i withObjectAtIndex:j];
+    }
+    self.shuffleEnabled = YES;
+    [self.mutableQueue removeAllObjects];
+    [self.mutableQueue addObjectsFromArray:shuffled];
+    [self playTrackAtQueueIndex:0];
+}
+
+- (void)enqueueTrackNext:(SILTrack *)track {
+    if (!track) return;
+    if (self.mutableQueue.count == 0 || self.currentQueueIndex == NSNotFound) {
+        [self.mutableQueue addObject:track];
+        [self playTrackAtQueueIndex:0];
+        return;
+    }
+    NSInteger insertIdx = MIN((NSInteger)self.mutableQueue.count, self.currentQueueIndex + 1);
+    [self.mutableQueue insertObject:track atIndex:insertIdx];
     [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
+}
+
+- (void)enqueueTrackAtEnd:(SILTrack *)track {
+    if (!track) return;
+    [self.mutableQueue addObject:track];
+    if (self.currentQueueIndex == NSNotFound) {
+        [self playTrackAtQueueIndex:0];
+    } else {
+        [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
+    }
+}
+
+- (void)togglePlayPause {
+    SILTrack *t = [self currentTrack];
+    if (!t) return;
+    if (!self.demoModeActive && t.filePath.length > 0) {
+        SILAudioEngine *engine = [SILAudioEngine sharedEngine];
+        if (!engine.currentTrack) {
+            [self playTrackAtQueueIndex:self.currentQueueIndex];
+            return;
+        }
+        if (engine.isPlaying) [engine pause];
+        else [engine resume];
+    } else {
+        self.isPlaying = !self.isPlaying;
+        [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
+    }
+}
+
+- (void)seekToTime:(NSTimeInterval)seconds {
+    self.currentTime = seconds;
+    SILTrack *t = [self currentTrack];
+    if (!self.demoModeActive && t.filePath.length > 0) {
+        [[SILAudioEngine sharedEngine] seekToTime:seconds];
+    }
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackTimeDidChangeNotification object:self];
 }
 
 - (void)nextTrack {
     if (self.mutableQueue.count == 0) return;
+    if (self.shuffleEnabled && self.mutableQueue.count > 1) {
+        NSInteger rnd = arc4random_uniform((uint32_t)self.mutableQueue.count);
+        if (rnd == self.currentQueueIndex) {
+            rnd = (rnd + 1) % self.mutableQueue.count;
+        }
+        [self playTrackAtQueueIndex:rnd];
+        return;
+    }
+
     NSInteger next = self.currentQueueIndex + 1;
     if (next >= (NSInteger)self.mutableQueue.count) {
-        next = (self.repeatMode == 1) ? 0 : (NSInteger)self.mutableQueue.count - 1;
+        if (self.repeatMode == 1) {
+            next = 0;
+        } else {
+            [[SILAudioEngine sharedEngine] stop];
+            self.isPlaying = NO;
+            self.currentTime = 0.0;
+            [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
+            return;
+        }
     }
     [self playTrackAtQueueIndex:next];
 }
 
 - (void)previousTrack {
     if (self.mutableQueue.count == 0) return;
+    if (self.currentTime > 3.0) {
+        [self seekToTime:0.0];
+        return;
+    }
     NSInteger prev = MAX(0, self.currentQueueIndex - 1);
     [self playTrackAtQueueIndex:prev];
 }
@@ -347,6 +457,34 @@ NSString *const SILPlaybackStateDidChangeNotification = @"SILPlaybackStateDidCha
     pl.createdAt = [[NSDate date] timeIntervalSince1970];
     [self.mutablePlaylists addObject:pl];
     [[NSNotificationCenter defaultCenter] postNotificationName:SILLibraryDidChangeNotification object:self];
+}
+
+#pragma mark - SILAudioEngineDelegate
+
+- (void)audioEngineDidUpdatePlaybackTime:(NSTimeInterval)currentTime {
+    self.currentTime = currentTime;
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackTimeDidChangeNotification object:self];
+}
+
+- (void)audioEngineDidFinishCurrentTrack {
+    if (self.repeatMode == 2 && self.currentQueueIndex != NSNotFound) {
+        [self playTrackAtQueueIndex:self.currentQueueIndex];
+        return;
+    }
+    [self nextTrack];
+}
+
+- (void)audioEngineDidChangePlayingState:(BOOL)isPlaying {
+    self.isPlaying = isPlaying;
+    [[NSNotificationCenter defaultCenter] postNotificationName:SILPlaybackStateDidChangeNotification object:self];
+}
+
+- (void)audioEngineDidRequestNextTrack {
+    [self nextTrack];
+}
+
+- (void)audioEngineDidRequestPreviousTrack {
+    [self previousTrack];
 }
 
 @end

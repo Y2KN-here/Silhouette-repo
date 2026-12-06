@@ -1,0 +1,586 @@
+#import "SILAudioEngine.h"
+#import "SILRingBuffer.h"
+#import "Decoder/SILFLACDecoder.h"
+#import "Library/SILModels.h"
+
+#import <AVFoundation/AVFoundation.h>
+#import <AudioToolbox/AudioToolbox.h>
+#import <CoreAudio/CoreAudioTypes.h>
+#import <MediaPlayer/MediaPlayer.h>
+#import <libkern/OSAtomic.h>
+
+static const uint32_t kSILRingCapacityFrames = 131072; // ~2.97s @ 44.1 kHz
+static const uint32_t kSILDecodeChunkFrames = 4096;
+
+typedef struct {
+    SILRingBuffer ringBuffer;
+    volatile int32_t playing;
+    volatile int32_t decoderEOF;
+    volatile int32_t trackEnded;
+    volatile uint64_t playedOutputFrames;
+    double outputSampleRate;
+} SILRenderContext;
+
+static OSStatus SILAudioRenderCallback(void *inRefCon,
+                                       AudioUnitRenderActionFlags *ioActionFlags,
+                                       const AudioTimeStamp *inTimeStamp,
+                                       UInt32 inBusNumber,
+                                       UInt32 inNumberFrames,
+                                       AudioBufferList *ioData) {
+    SILRenderContext *ctx = (SILRenderContext *)inRefCon;
+    if (ioData->mNumberBuffers < 2) {
+        return noErr;
+    }
+
+    float *outL = (float *)ioData->mBuffers[0].mData;
+    float *outR = (float *)ioData->mBuffers[1].mData;
+
+    if (!ctx->playing) {
+        memset(outL, 0, inNumberFrames * sizeof(float));
+        memset(outR, 0, inNumberFrames * sizeof(float));
+        return noErr;
+    }
+
+    uint32_t got = SILRingBufferRead(&ctx->ringBuffer, outL, outR, inNumberFrames);
+    if (got < inNumberFrames) {
+        uint32_t rem = inNumberFrames - got;
+        memset(outL + got, 0, rem * sizeof(float));
+        memset(outR + got, 0, rem * sizeof(float));
+        if (ctx->decoderEOF && SILRingBufferAvailableRead(&ctx->ringBuffer) == 0) {
+            ctx->trackEnded = 1;
+        }
+    }
+
+    ctx->playedOutputFrames += got;
+    return noErr;
+}
+
+@interface SILAudioEngine () {
+    SILRenderContext _renderCtx;
+    AUGraph _audioGraph;
+    AudioUnit _eqUnit;
+    AudioUnit _ioUnit;
+
+    float *_decodeScratchL;
+    float *_decodeScratchR;
+}
+
+@property (strong, nonatomic) SILFLACDecoder *activeDecoder;
+@property (strong, nonatomic) NSThread *decodeThread;
+@property (strong, nonatomic) NSCondition *decodeCondition;
+@property (assign, nonatomic) BOOL decodeShouldStop;
+@property (assign, nonatomic) BOOL seekRequested;
+@property (assign, nonatomic) NSTimeInterval pendingSeekSeconds;
+@property (assign, nonatomic) uint64_t seekBaseOutputFrames;
+
+@property (strong, nonatomic) NSTimer *uiTickTimer;
+@property (strong, nonatomic) SILTrack *currentTrack;
+@property (strong, nonatomic) UIImage *currentArtwork;
+@property (assign, nonatomic) BOOL isPlaying;
+@property (assign, nonatomic) double outputSampleRate;
+@property (assign, nonatomic) BOOL wasPlayingBeforeInterruption;
+@property (assign, nonatomic) BOOL graphReady;
+@property (assign, nonatomic) BOOL eqEnabled;
+@property (strong, nonatomic) NSArray<NSNumber *> *eqGains;
+@end
+
+@implementation SILAudioEngine
+
++ (instancetype)sharedEngine {
+    static SILAudioEngine *instance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [[SILAudioEngine alloc] init];
+    });
+    return instance;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _decodeCondition = [[NSCondition alloc] init];
+        _decodeScratchL = (float *)calloc(kSILDecodeChunkFrames, sizeof(float));
+        _decodeScratchR = (float *)calloc(kSILDecodeChunkFrames, sizeof(float));
+        SILRingBufferInit(&_renderCtx.ringBuffer, kSILRingCapacityFrames);
+        _eqEnabled = YES;
+        _eqGains = @[@0, @0, @0, @0, @0, @0, @0, @0, @0, @0];
+
+        [self registerSessionNotifications];
+        [self setupRemoteCommands];
+    }
+    return self;
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [self stop];
+    [self teardownAudioGraph];
+    SILRingBufferFree(&_renderCtx.ringBuffer);
+    free(_decodeScratchL);
+    free(_decodeScratchR);
+}
+
+#pragma mark - Audio Session & Notifications
+
+- (void)registerSessionNotifications {
+    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+    [nc addObserver:self
+           selector:@selector(handleAudioInterruption:)
+               name:AVAudioSessionInterruptionNotification
+             object:[AVAudioSession sharedInstance]];
+    [nc addObserver:self
+           selector:@selector(handleRouteChange:)
+               name:AVAudioSessionRouteChangeNotification
+             object:[AVAudioSession sharedInstance]];
+}
+
+- (BOOL)activateAudioSession:(NSError **)outError {
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    if (![session setCategory:AVAudioSessionCategoryPlayback error:outError]) {
+        return NO;
+    }
+    if (![session setActive:YES error:outError]) {
+        return NO;
+    }
+    self.outputSampleRate = (session.sampleRate > 0) ? session.sampleRate : 44100.0;
+    _renderCtx.outputSampleRate = self.outputSampleRate;
+    return YES;
+}
+
+- (void)handleAudioInterruption:(NSNotification *)note {
+    NSNumber *typeNum = note.userInfo[AVAudioSessionInterruptionTypeKey];
+    if (!typeNum) return;
+
+    AVAudioSessionInterruptionType type = (AVAudioSessionInterruptionType)typeNum.unsignedIntegerValue;
+    if (type == AVAudioSessionInterruptionTypeBegan) {
+        self.wasPlayingBeforeInterruption = self.isPlaying;
+        if (self.isPlaying) {
+            [self pause];
+        }
+    } else if (type == AVAudioSessionInterruptionTypeEnded) {
+        NSNumber *optNum = note.userInfo[AVAudioSessionInterruptionOptionKey];
+        if (optNum && (optNum.unsignedIntegerValue & AVAudioSessionInterruptionOptionShouldResume) && self.wasPlayingBeforeInterruption) {
+            [self activateAudioSession:nil];
+            [self resume];
+        }
+        self.wasPlayingBeforeInterruption = NO;
+    }
+}
+
+- (void)handleRouteChange:(NSNotification *)note {
+    NSNumber *reasonNum = note.userInfo[AVAudioSessionRouteChangeReasonKey];
+    if (!reasonNum) return;
+
+    AVAudioSessionRouteChangeReason reason = (AVAudioSessionRouteChangeReason)reasonNum.unsignedIntegerValue;
+    if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self.isPlaying) {
+                [self pause];
+            }
+        });
+    }
+}
+
+#pragma mark - AUGraph Setup
+
+- (BOOL)ensureAudioGraphReady:(NSError **)outError {
+    if (![self activateAudioSession:outError]) {
+        return NO;
+    }
+    if (self.graphReady) {
+        return YES;
+    }
+
+    OSStatus status = NewAUGraph(&_audioGraph);
+    if (status != noErr) goto fail;
+
+    AudioComponentDescription ioDesc = {
+        .componentType = kAudioUnitType_Output,
+        .componentSubType = kAudioUnitSubType_RemoteIO,
+        .componentManufacturer = kAudioUnitManufacturer_Apple
+    };
+    AudioComponentDescription eqDesc = {
+        .componentType = kAudioUnitType_Effect,
+        .componentSubType = kAudioUnitSubType_NBandEQ,
+        .componentManufacturer = kAudioUnitManufacturer_Apple
+    };
+
+    AUNode ioNode = 0, eqNode = 0;
+    status = AUGraphAddNode(_audioGraph, &ioDesc, &ioNode);
+    if (status != noErr) goto fail;
+    status = AUGraphAddNode(_audioGraph, &eqDesc, &eqNode);
+    if (status != noErr) goto fail;
+
+    status = AUGraphOpen(_audioGraph);
+    if (status != noErr) goto fail;
+
+    status = AUGraphNodeInfo(_audioGraph, ioNode, NULL, &_ioUnit);
+    if (status != noErr) goto fail;
+    status = AUGraphNodeInfo(_audioGraph, eqNode, NULL, &_eqUnit);
+    if (status != noErr) goto fail;
+
+    AudioStreamBasicDescription floatNonInterleaved = {0};
+    floatNonInterleaved.mSampleRate = self.outputSampleRate;
+    floatNonInterleaved.mFormatID = kAudioFormatLinearPCM;
+    floatNonInterleaved.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved;
+    floatNonInterleaved.mFramesPerPacket = 1;
+    floatNonInterleaved.mChannelsPerFrame = 2;
+    floatNonInterleaved.mBitsPerChannel = 32;
+    floatNonInterleaved.mBytesPerPacket = sizeof(Float32);
+    floatNonInterleaved.mBytesPerFrame = sizeof(Float32);
+
+    status = AudioUnitSetProperty(_eqUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &floatNonInterleaved, sizeof(floatNonInterleaved));
+    if (status != noErr) goto fail;
+    status = AudioUnitSetProperty(_eqUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &floatNonInterleaved, sizeof(floatNonInterleaved));
+    if (status != noErr) goto fail;
+    status = AudioUnitSetProperty(_ioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &floatNonInterleaved, sizeof(floatNonInterleaved));
+    if (status != noErr) goto fail;
+
+    [self configureNBandEQBands];
+
+    AURenderCallbackStruct cb = { .inputProc = SILAudioRenderCallback, .inputProcRefCon = &_renderCtx };
+    status = AUGraphSetNodeInputCallback(_audioGraph, eqNode, 0, &cb);
+    if (status != noErr) goto fail;
+
+    status = AUGraphConnectNodeInput(_audioGraph, eqNode, 0, ioNode, 0);
+    if (status != noErr) goto fail;
+
+    status = AUGraphInitialize(_audioGraph);
+    if (status != noErr) goto fail;
+
+    status = AUGraphStart(_audioGraph);
+    if (status != noErr) goto fail;
+
+    self.graphReady = YES;
+    [self applyEQParametersToUnit];
+    return YES;
+
+fail:
+    [self teardownAudioGraph];
+    if (outError) {
+        *outError = [NSError errorWithDomain:NSOSStatusErrorDomain code:status userInfo:@{
+            NSLocalizedDescriptionKey: [NSString stringWithFormat:@"Core Audio AUGraph setup failed (%d)", (int)status]
+        }];
+    }
+    return NO;
+}
+
+- (void)configureNBandEQBands {
+    if (!_eqUnit) return;
+    UInt32 numBands = 10;
+    AudioUnitSetProperty(_eqUnit, kAUNBandEQProperty_NumberOfBands, kAudioUnitScope_Global, 0, &numBands, sizeof(numBands));
+
+    static const float freqs[10] = {31.25f, 62.5f, 125.0f, 250.0f, 500.0f, 1000.0f, 2000.0f, 4000.0f, 8000.0f, 16000.0f};
+    for (UInt32 i = 0; i < 10; i++) {
+        AudioUnitSetParameter(_eqUnit, kAUNBandEQParam_FilterType + i, kAudioUnitScope_Global, 0, kAUNBandEQFilterType_Parametric, 0);
+        AudioUnitSetParameter(_eqUnit, kAUNBandEQParam_Frequency + i, kAudioUnitScope_Global, 0, freqs[i], 0);
+        AudioUnitSetParameter(_eqUnit, kAUNBandEQParam_Bandwidth + i, kAudioUnitScope_Global, 0, 1.0f, 0);
+        AudioUnitSetParameter(_eqUnit, kAUNBandEQParam_BypassBand + i, kAudioUnitScope_Global, 0, 0.0f, 0);
+        AudioUnitSetParameter(_eqUnit, kAUNBandEQParam_Gain + i, kAudioUnitScope_Global, 0, 0.0f, 0);
+    }
+}
+
+- (void)setEqualizerEnabled:(BOOL)enabled bandGains:(NSArray<NSNumber *> *)gains {
+    self.eqEnabled = enabled;
+    if (gains.count == 10) {
+        self.eqGains = [gains copy];
+    }
+    [self applyEQParametersToUnit];
+}
+
+- (void)applyEQParametersToUnit {
+    if (!_eqUnit) return;
+    UInt32 bypass = self.eqEnabled ? 0 : 1;
+    AudioUnitSetProperty(_eqUnit, kAudioUnitProperty_BypassEffect, kAudioUnitScope_Global, 0, &bypass, sizeof(bypass));
+    for (UInt32 i = 0; i < 10 && i < (UInt32)self.eqGains.count; i++) {
+        float g = MAX(-12.0f, MIN(12.0f, self.eqGains[i].floatValue));
+        AudioUnitSetParameter(_eqUnit, kAUNBandEQParam_Gain + i, kAudioUnitScope_Global, 0, g, 0);
+    }
+}
+
+- (void)teardownAudioGraph {
+    if (_audioGraph) {
+        AUGraphStop(_audioGraph);
+        AUGraphUninitialize(_audioGraph);
+        AUGraphClose(_audioGraph);
+        DisposeAUGraph(_audioGraph);
+        _audioGraph = NULL;
+    }
+    _eqUnit = NULL;
+    _ioUnit = NULL;
+    self.graphReady = NO;
+}
+
+#pragma mark - Transport Controls
+
+- (BOOL)playTrack:(SILTrack *)track artwork:(UIImage *)artwork error:(NSError **)outError {
+    if (!track || track.filePath.length == 0) return NO;
+    if (![self ensureAudioGraphReady:outError]) return NO;
+
+    [self stopDecodeThread];
+
+    SILFLACDecoder *decoder = [[SILFLACDecoder alloc] init];
+    if (![decoder openFileAtPath:track.filePath outputSampleRate:self.outputSampleRate error:outError]) {
+        return NO;
+    }
+
+    _renderCtx.playing = 0;
+    OSMemoryBarrier();
+    SILRingBufferReset(&_renderCtx.ringBuffer);
+    _renderCtx.decoderEOF = 0;
+    _renderCtx.trackEnded = 0;
+    _renderCtx.playedOutputFrames = 0;
+    self.seekBaseOutputFrames = 0;
+    self.seekRequested = NO;
+
+    self.activeDecoder = decoder;
+    self.currentTrack = track;
+    self.currentArtwork = artwork;
+    self.isPlaying = YES;
+    _renderCtx.playing = 1;
+    OSMemoryBarrier();
+
+    [self startDecodeThread];
+    [self startUITickTimer];
+    [self updateNowPlayingInfo];
+    [self.delegate audioEngineDidChangePlayingState:YES];
+    return YES;
+}
+
+- (void)pause {
+    _renderCtx.playing = 0;
+    OSMemoryBarrier();
+    self.isPlaying = NO;
+    [self updateNowPlayingInfo];
+    [self.delegate audioEngineDidChangePlayingState:NO];
+}
+
+- (void)resume {
+    if (!self.activeDecoder) return;
+    [self activateAudioSession:nil];
+    _renderCtx.playing = 1;
+    OSMemoryBarrier();
+    self.isPlaying = YES;
+    [self updateNowPlayingInfo];
+    [self.delegate audioEngineDidChangePlayingState:YES];
+}
+
+- (void)stop {
+    _renderCtx.playing = 0;
+    OSMemoryBarrier();
+    self.isPlaying = NO;
+    [self stopUITickTimer];
+    [self stopDecodeThread];
+    [self.activeDecoder close];
+    self.activeDecoder = nil;
+    self.currentTrack = nil;
+    SILRingBufferReset(&_renderCtx.ringBuffer);
+    [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil;
+    [self.delegate audioEngineDidChangePlayingState:NO];
+}
+
+- (void)seekToTime:(NSTimeInterval)seconds {
+    if (!self.activeDecoder) return;
+    NSTimeInterval clamped = MAX(0.0, seconds);
+    if (self.currentTrack.duration > 0) {
+        clamped = MIN(clamped, self.currentTrack.duration);
+    }
+
+    [_decodeCondition lock];
+    self.pendingSeekSeconds = clamped;
+    self.seekRequested = YES;
+    [_decodeCondition signal];
+    [_decodeCondition unlock];
+
+    [self updateNowPlayingInfoWithElapsed:clamped];
+}
+
+- (NSTimeInterval)currentTime {
+    if (self.outputSampleRate <= 0) return 0.0;
+    uint64_t frames = self.seekBaseOutputFrames + _renderCtx.playedOutputFrames;
+    NSTimeInterval t = (double)frames / self.outputSampleRate;
+    if (self.currentTrack && self.currentTrack.duration > 0) {
+        t = MIN(t, self.currentTrack.duration);
+    }
+    return t;
+}
+
+#pragma mark - Background Streaming Decode Thread
+
+- (void)startDecodeThread {
+    self.decodeShouldStop = NO;
+    self.decodeThread = [[NSThread alloc] initWithTarget:self selector:@selector(decodeLoop) object:nil];
+    self.decodeThread.name = @"com.silhouette.flac.decode";
+    self.decodeThread.threadPriority = 0.85;
+    [self.decodeThread start];
+}
+
+- (void)stopDecodeThread {
+    if (!self.decodeThread) return;
+    [_decodeCondition lock];
+    self.decodeShouldStop = YES;
+    [_decodeCondition signal];
+    [_decodeCondition unlock];
+
+    while (!self.decodeThread.isFinished) {
+        [NSThread sleepForTimeInterval:0.005];
+    }
+    self.decodeThread = nil;
+}
+
+- (void)decodeLoop {
+    @autoreleasepool {
+        while (true) {
+            [_decodeCondition lock];
+            if (self.decodeShouldStop) {
+                [_decodeCondition unlock];
+                break;
+            }
+            if (self.seekRequested) {
+                NSTimeInterval targetSec = self.pendingSeekSeconds;
+                self.seekRequested = NO;
+                [_decodeCondition unlock];
+
+                int32_t wasPlaying = _renderCtx.playing;
+                _renderCtx.playing = 0;
+                OSMemoryBarrier();
+                SILRingBufferReset(&_renderCtx.ringBuffer);
+                _renderCtx.decoderEOF = 0;
+                _renderCtx.trackEnded = 0;
+                _renderCtx.playedOutputFrames = 0;
+                self.seekBaseOutputFrames = (uint64_t)(targetSec * self.outputSampleRate);
+                [self.activeDecoder seekToTimeSeconds:targetSec];
+                _renderCtx.playing = wasPlaying;
+                OSMemoryBarrier();
+                continue;
+            }
+            [_decodeCondition unlock];
+
+            uint32_t freeSpace = SILRingBufferAvailableWrite(&_renderCtx.ringBuffer);
+            if (freeSpace < kSILDecodeChunkFrames || self.activeDecoder.eofReached) {
+                if (self.activeDecoder.eofReached) {
+                    _renderCtx.decoderEOF = 1;
+                    OSMemoryBarrier();
+                }
+                [_decodeCondition lock];
+                if (!self.decodeShouldStop && !self.seekRequested) {
+                    [_decodeCondition waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+                }
+                [_decodeCondition unlock];
+                continue;
+            }
+
+            uint32_t decoded = [self.activeDecoder decodeLeftBuffer:_decodeScratchL
+                                                         rightBuffer:_decodeScratchR
+                                                     maxOutputFrames:kSILDecodeChunkFrames];
+            if (decoded > 0) {
+                SILRingBufferWrite(&_renderCtx.ringBuffer, _decodeScratchL, _decodeScratchR, decoded);
+            }
+            if (self.activeDecoder.eofReached) {
+                _renderCtx.decoderEOF = 1;
+                OSMemoryBarrier();
+            }
+        }
+    }
+}
+
+#pragma mark - UI Timer & Track End Detection
+
+- (void)startUITickTimer {
+    [self stopUITickTimer];
+    self.uiTickTimer = [NSTimer scheduledTimerWithTimeInterval:0.25
+                                                        target:self
+                                                      selector:@selector(onUITick:)
+                                                      userInfo:nil
+                                                       repeats:YES];
+}
+
+- (void)stopUITickTimer {
+    [self.uiTickTimer invalidate];
+    self.uiTickTimer = nil;
+}
+
+- (void)onUITick:(NSTimer *)timer {
+    if (_renderCtx.trackEnded) {
+        _renderCtx.trackEnded = 0;
+        _renderCtx.playing = 0;
+        OSMemoryBarrier();
+        [self.delegate audioEngineDidFinishCurrentTrack];
+        return;
+    }
+
+    if (self.isPlaying) {
+        [self.delegate audioEngineDidUpdatePlaybackTime:[self currentTime]];
+    }
+}
+
+#pragma mark - Lock Screen & Remote Commands
+
+- (void)setupRemoteCommands {
+    MPRemoteCommandCenter *cc = [MPRemoteCommandCenter sharedCommandCenter];
+
+    cc.playCommand.enabled = YES;
+    [cc.playCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        [self resume];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+
+    cc.pauseCommand.enabled = YES;
+    [cc.pauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        [self pause];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+
+    cc.togglePlayPauseCommand.enabled = YES;
+    [cc.togglePlayPauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        if (self.isPlaying) [self pause];
+        else [self resume];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+
+    cc.nextTrackCommand.enabled = YES;
+    [cc.nextTrackCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        [self.delegate audioEngineDidRequestNextTrack];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+
+    cc.previousTrackCommand.enabled = YES;
+    [cc.previousTrackCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        [self.delegate audioEngineDidRequestPreviousTrack];
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+
+    if ([cc respondsToSelector:@selector(changePlaybackPositionCommand)]) {
+        cc.changePlaybackPositionCommand.enabled = YES;
+        [cc.changePlaybackPositionCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+            MPChangePlaybackPositionCommandEvent *posEvent = (MPChangePlaybackPositionCommandEvent *)event;
+            [self seekToTime:posEvent.positionTime];
+            return MPRemoteCommandHandlerStatusSuccess;
+        }];
+    }
+}
+
+- (void)updateNowPlayingInfo {
+    [self updateNowPlayingInfoWithElapsed:[self currentTime]];
+}
+
+- (void)updateNowPlayingInfoWithElapsed:(NSTimeInterval)elapsed {
+    if (!self.currentTrack) return;
+    NSMutableDictionary *info = [NSMutableDictionary dictionary];
+    info[MPMediaItemPropertyTitle] = self.currentTrack.title ?: @"Unknown Track";
+    info[MPMediaItemPropertyArtist] = self.currentTrack.artist ?: @"Unknown Artist";
+    info[MPMediaItemPropertyAlbumTitle] = self.currentTrack.album ?: @"Unknown Album";
+    info[MPMediaItemPropertyPlaybackDuration] = @(MAX(0.0, self.currentTrack.duration));
+    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(MAX(0.0, elapsed));
+    info[MPNowPlayingInfoPropertyPlaybackRate] = @(self.isPlaying ? 1.0 : 0.0);
+
+    if (self.currentArtwork) {
+        MPMediaItemArtwork *mpArt = [[MPMediaItemArtwork alloc] initWithImage:self.currentArtwork];
+        if (mpArt) {
+            info[MPMediaItemPropertyArtwork] = mpArt;
+        }
+    }
+    [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = info;
+}
+
+@end

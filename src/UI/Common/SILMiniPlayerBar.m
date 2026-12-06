@@ -217,6 +217,12 @@
     [self setNeedsLayout];
 }
 
+- (void)updateProgressRatio:(CGFloat)progress {
+    self.progressRatio = progress;
+    CGFloat w = CGRectGetWidth(self.bounds);
+    self.progressFillView.frame = CGRectMake(0.0, 0.0, w * MAX(0.0f, MIN(1.0f, progress)), 2.0);
+}
+
 - (void)onExpand:(UITapGestureRecognizer *)gr {
     CGPoint loc = [gr locationInView:self];
     if (loc.x < CGRectGetMinX(self.badgeLabel.frame)) {

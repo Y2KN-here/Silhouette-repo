@@ -4,12 +4,12 @@
 #import "App/SILAmbientColor.h"
 #import "Library/SILLibraryService.h"
 #import "Library/SILModels.h"
+#import "Database/SILDatabase.h"
 
 @interface SILAlbumDetailViewController () <UITableViewDataSource, UITableViewDelegate>
 @property (strong, nonatomic) SILAlbum *album;
 @property (strong, nonatomic) NSArray<SILTrack *> *tracks;
 @property (strong, nonatomic) UITableView *tableView;
-@property (strong, nonatomic) UIView *headerContainer;
 @end
 
 @implementation SILAlbumDetailViewController
@@ -35,7 +35,7 @@
     self.tableView.separatorColor = [SILTheme subtleSeparatorColor];
     self.tableView.dataSource = self;
     self.tableView.delegate = self;
-    self.tableView.rowHeight = 56.0;
+    self.tableView.rowHeight = 58.0;
     self.tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 84.0)];
     [self.view addSubview:self.tableView];
 
@@ -45,6 +45,9 @@
         [self.tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [self.tableView.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor]
     ]];
+
+    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleTrackLongPress:)];
+    [self.tableView addGestureRecognizer:lp];
 
     [self buildTableHeader];
 }
@@ -100,12 +103,22 @@
     playBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [playBtn setImage:[SILIcons icon:SILIconPlay size:14.0 color:[UIColor whiteColor]] forState:UIControlStateNormal];
     [playBtn setTitle:@"  Play Album" forState:UIControlStateNormal];
-    playBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15.0];
+    playBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
     playBtn.tintColor = [UIColor whiteColor];
     [playBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [SILTheme applyGlossyAccentButton:playBtn accentColor:pal.primaryTint cornerRadius:9.0];
     [playBtn addTarget:self action:@selector(onPlayAlbum:) forControlEvents:UIControlEventTouchUpInside];
     [header addSubview:playBtn];
+
+    UIButton *shuffleBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    shuffleBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [shuffleBtn setImage:[SILIcons icon:SILIconShuffle size:14.0 color:pal.primaryTint] forState:UIControlStateNormal];
+    [shuffleBtn setTitle:@"  Shuffle" forState:UIControlStateNormal];
+    shuffleBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
+    shuffleBtn.tintColor = pal.primaryTint;
+    [SILTheme applyGlossySilverButton:shuffleBtn cornerRadius:9.0];
+    [shuffleBtn addTarget:self action:@selector(onShuffleAlbum:) forControlEvents:UIControlEventTouchUpInside];
+    [header addSubview:shuffleBtn];
 
     UIView *divider = [[UIView alloc] init];
     divider.translatesAutoresizingMaskIntoConstraints = NO;
@@ -123,8 +136,13 @@
 
         [playBtn.leadingAnchor constraintEqualToAnchor:titleLbl.leadingAnchor],
         [playBtn.topAnchor constraintEqualToAnchor:artistLbl.bottomAnchor constant:18.0],
-        [playBtn.widthAnchor constraintEqualToConstant:148.0],
+        [playBtn.widthAnchor constraintEqualToConstant:140.0],
         [playBtn.heightAnchor constraintEqualToConstant:38.0],
+
+        [shuffleBtn.leadingAnchor constraintEqualToAnchor:playBtn.trailingAnchor constant:12.0],
+        [shuffleBtn.topAnchor constraintEqualToAnchor:playBtn.topAnchor],
+        [shuffleBtn.widthAnchor constraintEqualToConstant:124.0],
+        [shuffleBtn.heightAnchor constraintEqualToConstant:38.0],
 
         [divider.leadingAnchor constraintEqualToAnchor:header.leadingAnchor],
         [divider.trailingAnchor constraintEqualToAnchor:header.trailingAnchor],
@@ -139,6 +157,58 @@
     [[SILLibraryService sharedService] playAlbum:self.album startingAtIndex:0];
 }
 
+- (void)onShuffleAlbum:(id)sender {
+    [[SILLibraryService sharedService] shuffleAlbum:self.album];
+}
+
+- (void)handleTrackLongPress:(UILongPressGestureRecognizer *)gr {
+    if (gr.state != UIGestureRecognizerStateBegan) return;
+    CGPoint pt = [gr locationInView:self.tableView];
+    NSIndexPath *ip = [self.tableView indexPathForRowAtPoint:pt];
+    if (!ip) return;
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:ip];
+    [self showTrackMenuForIndex:ip.row sourceView:cell ?: self.tableView];
+}
+
+- (void)showTrackMenuForIndex:(NSInteger)row sourceView:(UIView *)sourceView {
+    if (row < 0 || row >= (NSInteger)self.tracks.count) return;
+    SILTrack *t = self.tracks[row];
+
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:t.title
+                                                                   message:[t audioFormatBadge]
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Play Now" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [[SILLibraryService sharedService] playAlbum:self.album startingAtIndex:row];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Play Next" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [[SILLibraryService sharedService] enqueueTrackNext:t];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Add to Queue" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [[SILLibraryService sharedService] enqueueTrackAtEnd:t];
+    }]];
+
+    NSArray<SILPlaylist *> *pls = [SILLibraryService sharedService].playlists;
+    if (pls.count > 0 && t.trackId > 0) {
+        [sheet addAction:[UIAlertAction actionWithTitle:@"Add to Playlist..." style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            UIAlertController *pick = [UIAlertController alertControllerWithTitle:@"Choose Playlist" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+            for (SILPlaylist *pl in pls) {
+                [pick addAction:[UIAlertAction actionWithTitle:pl.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *pa) {
+                    [[SILDatabase sharedDatabase] addTrackId:t.trackId toPlaylistId:pl.playlistId];
+                }]];
+            }
+            [pick addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+            pick.popoverPresentationController.sourceView = sourceView;
+            pick.popoverPresentationController.sourceRect = sourceView.bounds;
+            [self presentViewController:pick animated:YES completion:nil];
+        }]];
+    }
+
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = sourceView;
+    sheet.popoverPresentationController.sourceRect = sourceView.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
 #pragma mark - UITableViewDataSource
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -151,14 +221,14 @@
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellId];
         cell.backgroundColor = [SILTheme canvasBackgroundColor];
-        cell.textLabel.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightMedium];
+        cell.textLabel.font = [UIFont boldSystemFontOfSize:15.5];
         cell.textLabel.textColor = [SILTheme primaryTextColor];
         cell.detailTextLabel.font = [UIFont systemFontOfSize:12.5];
         cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
 
         UILabel *rightLbl = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 120, 24)];
         rightLbl.textAlignment = NSTextAlignmentRight;
-        rightLbl.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightRegular];
+        rightLbl.font = [UIFont systemFontOfSize:12.5];
         rightLbl.textColor = [SILTheme secondaryTextColor];
         cell.accessoryView = rightLbl;
     }

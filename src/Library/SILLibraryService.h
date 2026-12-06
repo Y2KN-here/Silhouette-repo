@@ -4,6 +4,7 @@
 
 extern NSString *const SILLibraryDidChangeNotification;
 extern NSString *const SILPlaybackStateDidChangeNotification;
+extern NSString *const SILPlaybackTimeDidChangeNotification;
 
 @class SILImportSummary;
 
@@ -15,6 +16,7 @@ extern NSString *const SILPlaybackStateDidChangeNotification;
 @property (readonly, nonatomic) NSArray<SILArtist *> *artists;
 @property (readonly, nonatomic) NSArray<SILTrack *> *tracks;
 @property (readonly, nonatomic) NSArray<SILTrack *> *recentlyPlayedTracks;
+@property (readonly, nonatomic) NSArray<SILAlbum *> *recentlyPlayedAlbums;
 @property (readonly, nonatomic) NSArray<SILPlaylist *> *playlists;
 @property (readonly, nonatomic) NSMutableArray<SILTrack *> *queueTracks;
 
@@ -37,7 +39,11 @@ extern NSString *const SILPlaybackStateDidChangeNotification;
 - (void)toggleDemoPreviewTracks:(BOOL)enabled;
 - (void)playTrackAtQueueIndex:(NSInteger)index;
 - (void)playAlbum:(SILAlbum *)album startingAtIndex:(NSInteger)index;
+- (void)shuffleAlbum:(SILAlbum *)album;
+- (void)enqueueTrackNext:(SILTrack *)track;
+- (void)enqueueTrackAtEnd:(SILTrack *)track;
 - (void)togglePlayPause;
+- (void)seekToTime:(NSTimeInterval)seconds;
 - (void)nextTrack;
 - (void)previousTrack;
 - (void)moveQueueTrackFromIndex:(NSInteger)fromIndex toIndex:(NSInteger)toIndex;

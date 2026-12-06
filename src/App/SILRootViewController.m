@@ -86,6 +86,10 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
                                              selector:@selector(refreshMiniPlayer)
                                                  name:SILPlaybackStateDidChangeNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(refreshMiniPlayerProgress)
+                                                 name:SILPlaybackTimeDidChangeNotification
+                                               object:nil];
 
     [self selectSection:SILSectionAlbums];
     [self refreshMiniPlayer];
@@ -386,6 +390,13 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     self.detailNav.navigationBar.tintColor = pal.primaryTint;
     [self.sidebarTable reloadData];
     [self refreshPortraitTabColors];
+}
+
+- (void)refreshMiniPlayerProgress {
+    SILLibraryService *svc = [SILLibraryService sharedService];
+    SILTrack *t = [svc currentTrack];
+    CGFloat progress = (t && t.duration > 0) ? (CGFloat)(svc.currentTime / t.duration) : 0.0f;
+    [self.miniPlayerBar updateProgressRatio:progress];
 }
 
 - (void)miniPlayerDidTapExpand:(id)sender {

@@ -30,14 +30,16 @@
 
         _titleLabel = [[UILabel alloc] init];
         _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+        _titleLabel.font = [UIFont boldSystemFontOfSize:14.0];
         _titleLabel.textColor = [SILTheme primaryTextColor];
+        [SILTheme applyEmbossedLabelStyle:_titleLabel];
         [self.contentView addSubview:_titleLabel];
 
         _artistLabel = [[UILabel alloc] init];
         _artistLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _artistLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightRegular];
+        _artistLabel.font = [UIFont systemFontOfSize:12.5];
         _artistLabel.textColor = [SILTheme secondaryTextColor];
+        [SILTheme applyEmbossedLabelStyle:_artistLabel];
         [self.contentView addSubview:_artistLabel];
 
         [NSLayoutConstraint activateConstraints:@[
@@ -71,10 +73,12 @@
 
 @end
 
-@interface SILAlbumsViewController () <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout>
+@interface SILAlbumsViewController () <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, UISearchBarDelegate>
+@property (strong, nonatomic) UISearchBar *searchBar;
 @property (strong, nonatomic) UICollectionView *collectionView;
 @property (strong, nonatomic) UIView *emptyCard;
-@property (strong, nonatomic) NSArray<SILAlbum *> *albums;
+@property (strong, nonatomic) NSArray<SILAlbum *> *allAlbums;
+@property (strong, nonatomic) NSArray<SILAlbum *> *filteredAlbums;
 @end
 
 @implementation SILAlbumsViewController
@@ -86,7 +90,15 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Albums";
-    self.view.backgroundColor = [SILTheme canvasBackgroundColor];
+    self.view.backgroundColor = [SILTheme steelTextureColor];
+
+    self.searchBar = [[UISearchBar alloc] init];
+    self.searchBar.translatesAutoresizingMaskIntoConstraints = NO;
+    self.searchBar.placeholder = @"Search Albums or Artists";
+    self.searchBar.searchBarStyle = UISearchBarStyleProminent;
+    self.searchBar.barTintColor = [SILTheme elevatedSilverColor];
+    self.searchBar.delegate = self;
+    [self.view addSubview:self.searchBar];
 
     UICollectionViewFlowLayout *layout = [[UICollectionViewFlowLayout alloc] init];
     layout.minimumInteritemSpacing = 20.0;
@@ -97,13 +109,19 @@
     self.collectionView.translatesAutoresizingMaskIntoConstraints = NO;
     self.collectionView.backgroundColor = [SILTheme steelTextureColor];
     self.collectionView.alwaysBounceVertical = YES;
+    self.collectionView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.collectionView.dataSource = self;
     self.collectionView.delegate = self;
     [self.collectionView registerClass:[SILAlbumGridCell class] forCellWithReuseIdentifier:@"AlbumCell"];
     [self.view addSubview:self.collectionView];
 
     [NSLayoutConstraint activateConstraints:@[
-        [self.collectionView.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
+        [self.searchBar.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
+        [self.searchBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [self.searchBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [self.searchBar.heightAnchor constraintEqualToConstant:44.0],
+
+        [self.collectionView.topAnchor constraintEqualToAnchor:self.searchBar.bottomAnchor],
         [self.collectionView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.collectionView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [self.collectionView.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor]
@@ -126,7 +144,7 @@
     UILabel *titleLbl = [[UILabel alloc] init];
     titleLbl.translatesAutoresizingMaskIntoConstraints = NO;
     titleLbl.text = @"Your Silver Music Library Is Empty";
-    titleLbl.font = [UIFont systemFontOfSize:20.0 weight:UIFontWeightSemibold];
+    titleLbl.font = [UIFont boldSystemFontOfSize:20.0];
     titleLbl.textColor = [SILTheme primaryTextColor];
     titleLbl.textAlignment = NSTextAlignmentCenter;
     [self.emptyCard addSubview:titleLbl];
@@ -134,7 +152,7 @@
     UILabel *bodyLbl = [[UILabel alloc] init];
     bodyLbl.translatesAutoresizingMaskIntoConstraints = NO;
     bodyLbl.text = @"Import FLAC albums from Windows 11 via USB (/var/mobile/Media/Silhouette/Music) or Wi-Fi, or load a UI preview library to explore Cover Flow and Now Playing.";
-    bodyLbl.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightRegular];
+    bodyLbl.font = [UIFont systemFontOfSize:14.0];
     bodyLbl.textColor = [SILTheme secondaryTextColor];
     bodyLbl.textAlignment = NSTextAlignmentCenter;
     bodyLbl.numberOfLines = 0;
@@ -143,8 +161,7 @@
     UIButton *importBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     importBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [importBtn setTitle:@"Open Import Music" forState:UIControlStateNormal];
-    importBtn.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
-    importBtn.backgroundColor = [SILTheme accentColor];
+    importBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15.0];
     [importBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [SILTheme applyGlossyAccentButton:importBtn accentColor:[SILTheme accentColor] cornerRadius:9.0];
     [importBtn addTarget:self action:@selector(onImportTap:) forControlEvents:UIControlEventTouchUpInside];
@@ -161,7 +178,7 @@
 
     [NSLayoutConstraint activateConstraints:@[
         [self.emptyCard.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.emptyCard.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-24.0],
+        [self.emptyCard.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-10.0],
         [self.emptyCard.widthAnchor constraintLessThanOrEqualToConstant:460.0],
         [self.emptyCard.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:24.0],
         [self.emptyCard.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-24.0],
@@ -188,9 +205,35 @@
 }
 
 - (void)reloadLibrary {
-    self.albums = [SILLibraryService sharedService].albums;
-    self.emptyCard.hidden = (self.albums.count > 0);
+    self.allAlbums = [SILLibraryService sharedService].albums;
+    [self applySearchFilter:self.searchBar.text];
+}
+
+- (void)applySearchFilter:(NSString *)query {
+    NSString *q = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (q.length == 0) {
+        self.filteredAlbums = self.allAlbums;
+    } else {
+        NSMutableArray *matches = [NSMutableArray array];
+        for (SILAlbum *a in self.allAlbums) {
+            if ([a.title localizedCaseInsensitiveContainsString:q] ||
+                [a.artist localizedCaseInsensitiveContainsString:q]) {
+                [matches addObject:a];
+            }
+        }
+        self.filteredAlbums = matches;
+    }
+    self.emptyCard.hidden = (self.allAlbums.count > 0);
+    self.searchBar.hidden = (self.allAlbums.count == 0);
     [self.collectionView reloadData];
+}
+
+- (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText {
+    [self applySearchFilter:searchText];
+}
+
+- (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
+    [searchBar resignFirstResponder];
 }
 
 - (void)viewWillLayoutSubviews {
@@ -211,12 +254,12 @@
 #pragma mark - UICollectionViewDataSource & Layout
 
 - (NSInteger)collectionView:(UICollectionView *)collectionView numberOfItemsInSection:(NSInteger)section {
-    return self.albums.count;
+    return self.filteredAlbums.count;
 }
 
 - (UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {
     SILAlbumGridCell *cell = [collectionView dequeueReusableCellWithReuseIdentifier:@"AlbumCell" forIndexPath:indexPath];
-    SILAlbum *album = self.albums[indexPath.item];
+    SILAlbum *album = self.filteredAlbums[indexPath.item];
     cell.titleLabel.text = album.title;
     cell.artistLabel.text = album.artist;
     cell.artworkImageView.image = [[SILLibraryService sharedService] artworkForHash:album.artworkHash
@@ -237,7 +280,7 @@
 }
 
 - (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
-    SILAlbum *album = self.albums[indexPath.item];
+    SILAlbum *album = self.filteredAlbums[indexPath.item];
     SILAlbumDetailViewController *detail = [[SILAlbumDetailViewController alloc] initWithAlbum:album];
     [self.navigationController pushViewController:detail animated:YES];
 }

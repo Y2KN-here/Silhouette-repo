@@ -19,4 +19,5 @@
                  isPlaying:(BOOL)isPlaying
                   progress:(CGFloat)progress
                    artwork:(UIImage *)artwork;
+- (void)updateProgressRatio:(CGFloat)progress;
 @end
