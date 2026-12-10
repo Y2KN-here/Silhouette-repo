@@ -104,7 +104,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     _brandLabel = [[UILabel alloc] init];
     _brandLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _brandLabel.text = @"Silhouette";
-    _brandLabel.font = [UIFont boldSystemFontOfSize:22.0];
+    _brandLabel.font = [SILTheme boldFontOfSize:22.0];
     _brandLabel.textColor = [SILTheme primaryTextColor];
     [SILTheme applyEmbossedLabelStyle:_brandLabel];
     [_sidebarContainer addSubview:_brandLabel];
@@ -112,7 +112,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     _brandSubLabel = [[UILabel alloc] init];
     _brandSubLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _brandSubLabel.text = @"LOSSLESS FLAC PLAYER";
-    _brandSubLabel.font = [UIFont boldSystemFontOfSize:10.0];
+    _brandSubLabel.font = [SILTheme boldFontOfSize:10.0];
     _brandSubLabel.textColor = [SILTheme secondaryTextColor];
     [SILTheme applyEmbossedLabelStyle:_brandSubLabel];
     [_sidebarContainer addSubview:_brandSubLabel];
@@ -188,7 +188,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
         btn.translatesAutoresizingMaskIntoConstraints = NO;
         [btn setTitle:t[@"title"] forState:UIControlStateNormal];
-        btn.titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
+        btn.titleLabel.font = [SILTheme boldFontOfSize:13.0];
         btn.tag = [t[@"section"] integerValue];
         [btn addTarget:self action:@selector(onPortraitTabTap:) forControlEvents:UIControlEventTouchUpInside];
         [_portraitTabBar addSubview:btn];
@@ -463,7 +463,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     }
 
     cell.textLabel.text = item[@"title"];
-    cell.textLabel.font = active ? [UIFont boldSystemFontOfSize:15.0] : [UIFont systemFontOfSize:15.0];
+    cell.textLabel.font = active ? [SILTheme boldFontOfSize:15.0] : [SILTheme mediumFontOfSize:15.0];
     return cell;
 }
 

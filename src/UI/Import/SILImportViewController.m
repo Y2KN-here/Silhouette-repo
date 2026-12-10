@@ -160,8 +160,8 @@
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cid];
         cell.backgroundColor = [SILTheme surfaceColor];
-        cell.textLabel.font = [UIFont boldSystemFontOfSize:15.5];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:12.5];
+        cell.textLabel.font = [SILTheme boldFontOfSize:15.5];
+        cell.detailTextLabel.font = [SILTheme regularFontOfSize:12.5];
         cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
         cell.detailTextLabel.numberOfLines = 0;
     }

@@ -55,6 +55,18 @@
     return [UIColor colorWithRed:0.149 green:0.416 blue:0.808 alpha:0.16];
 }
 
++ (UIFont *)boldFontOfSize:(CGFloat)size {
+    return [UIFont fontWithName:@"HelveticaNeue-Bold" size:size] ?: [UIFont boldSystemFontOfSize:size];
+}
+
++ (UIFont *)mediumFontOfSize:(CGFloat)size {
+    return [UIFont fontWithName:@"HelveticaNeue-Medium" size:size] ?: [UIFont systemFontOfSize:size];
+}
+
++ (UIFont *)regularFontOfSize:(CGFloat)size {
+    return [UIFont fontWithName:@"HelveticaNeue" size:size] ?: [UIFont systemFontOfSize:size];
+}
+
 + (UIImage *)metallicBarBackgroundImageForHeight:(CGFloat)height {
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(4.0, height), YES, 0.0);
     CGContextRef ctx = UIGraphicsGetCurrentContext();
@@ -93,7 +105,7 @@
     emboss.shadowOffset = CGSizeMake(0.0, 1.0);
     navBar.titleTextAttributes = @{
         NSForegroundColorAttributeName: [self primaryTextColor],
-        NSFontAttributeName: [UIFont boldSystemFontOfSize:18.0],
+        NSFontAttributeName: [self boldFontOfSize:18.0],
         NSShadowAttributeName: emboss
     };
 }
@@ -198,13 +210,13 @@
         CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:0.867 green:0.878 blue:0.898 alpha:1.0].CGColor);
         CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
 
-        // Deterministic horizontal micro-brush grain
+        // Subtle satin-aluminum micro-grain (no high-contrast horizontal scroll banding)
         uint32_t seed = 0x51A7E001;
         for (int y = 0; y < h; y++) {
             seed = seed * 1664525u + 1013904223u;
             int delta = (int)((seed >> 24) & 0x0F) - 7;
-            CGFloat lum = 0.865 + (CGFloat)delta * 0.0032;
-            CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:lum green:lum + 0.006 blue:lum + 0.014 alpha:1.0].CGColor);
+            CGFloat lum = 0.870 + (CGFloat)delta * 0.0008;
+            CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:lum green:lum + 0.005 blue:lum + 0.012 alpha:1.0].CGColor);
             CGContextFillRect(ctx, CGRectMake(0, y, w, 1));
         }
 
@@ -308,7 +320,7 @@
     CGContextFillPath(ctx);
 
     NSString *initial = title.length > 0 ? [[title substringToIndex:1] uppercaseString] : @"S";
-    UIFont *font = [UIFont boldSystemFontOfSize:MAX(16.0, size.width * 0.28)];
+    UIFont *font = [self boldFontOfSize:MAX(16.0, size.width * 0.28)];
     NSShadow *sh = [[NSShadow alloc] init];
     sh.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.35];
     sh.shadowOffset = CGSizeMake(0, 2);

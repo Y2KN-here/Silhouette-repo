@@ -52,6 +52,7 @@
 @property (strong, nonatomic) NSArray<NSLayoutConstraint *> *portraitConstraints;
 @property (strong, nonatomic) NSArray<NSLayoutConstraint *> *landscapeConstraints;
 @property (strong, nonatomic) SILAmbientPalette *currentPalette;
+@property (copy, nonatomic) NSString *lastArtworkCacheKey;
 @property (assign, nonatomic) BOOL isScrubbing;
 @end
 
@@ -78,6 +79,11 @@
     [self buildUI];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refreshState) name:SILPlaybackStateDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refreshTimeLabels) name:SILPlaybackTimeDidChangeNotification object:nil];
+    [self refreshState];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
     [self refreshState];
 }
 
@@ -233,7 +239,7 @@
     _navTitleLabel = [[UILabel alloc] init];
     _navTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _navTitleLabel.text = @"Now Playing";
-    _navTitleLabel.font = [UIFont boldSystemFontOfSize:17.5];
+    _navTitleLabel.font = [SILTheme boldFontOfSize:17.5];
     _navTitleLabel.textColor = [SILTheme primaryTextColor];
     [SILTheme applyEmbossedLabelStyle:_navTitleLabel];
     [_topAwningBar addSubview:_navTitleLabel];
@@ -242,7 +248,7 @@
     _dismissButton.translatesAutoresizingMaskIntoConstraints = NO;
     [_dismissButton setImage:[SILIcons icon:SILIconChevronDown size:14.0 color:[SILTheme primaryTextColor]] forState:UIControlStateNormal];
     [_dismissButton setTitle:@"  Done" forState:UIControlStateNormal];
-    _dismissButton.titleLabel.font = [UIFont boldSystemFontOfSize:13.5];
+    _dismissButton.titleLabel.font = [SILTheme boldFontOfSize:13.5];
     _dismissButton.tintColor = [SILTheme primaryTextColor];
     [SILTheme applyGlossySilverButton:_dismissButton cornerRadius:7.0];
     [_dismissButton addTarget:self action:@selector(onDismiss:) forControlEvents:UIControlEventTouchUpInside];
@@ -251,7 +257,7 @@
     _alwaysOnButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _alwaysOnButton.translatesAutoresizingMaskIntoConstraints = NO;
     [_alwaysOnButton setTitle:@"Always On" forState:UIControlStateNormal];
-    _alwaysOnButton.titleLabel.font = [UIFont boldSystemFontOfSize:12.5];
+    _alwaysOnButton.titleLabel.font = [SILTheme boldFontOfSize:12.5];
     [SILTheme applyGlossySilverButton:_alwaysOnButton cornerRadius:7.0];
     [_alwaysOnButton addTarget:self action:@selector(onToggleAlwaysOn:) forControlEvents:UIControlEventTouchUpInside];
     [_topAwningBar addSubview:_alwaysOnButton];
@@ -338,7 +344,7 @@
 
     _formatBadge = [[UILabel alloc] init];
     _formatBadge.translatesAutoresizingMaskIntoConstraints = NO;
-    _formatBadge.font = [UIFont boldSystemFontOfSize:11.0];
+    _formatBadge.font = [SILTheme boldFontOfSize:11.0];
     _formatBadge.textColor = [UIColor colorWithRed:0.73 green:0.79 blue:0.87 alpha:1.0];
     [_lcdBezel addSubview:_formatBadge];
 
@@ -361,7 +367,7 @@
 
     _titleLabel = [[UILabel alloc] init];
     _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _titleLabel.font = [UIFont boldSystemFontOfSize:21.5];
+    _titleLabel.font = [SILTheme boldFontOfSize:21.5];
     _titleLabel.textColor = [UIColor colorWithRed:0.96 green:0.97 blue:0.99 alpha:1.0];
     _titleLabel.textAlignment = NSTextAlignmentCenter;
     _titleLabel.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.65];
@@ -370,7 +376,7 @@
 
     _artistAlbumLabel = [[UILabel alloc] init];
     _artistAlbumLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _artistAlbumLabel.font = [UIFont systemFontOfSize:14.5];
+    _artistAlbumLabel.font = [SILTheme mediumFontOfSize:14.5];
     _artistAlbumLabel.textColor = [UIColor colorWithRed:0.70 green:0.75 blue:0.82 alpha:1.0];
     _artistAlbumLabel.textAlignment = NSTextAlignmentCenter;
     [_lcdBezel addSubview:_artistAlbumLabel];
@@ -385,7 +391,7 @@
     [_scrubber addTarget:self action:@selector(onScrubEnd:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     [_lcdBezel addSubview:_scrubber];
 
-    UIFont *digitFont = [UIFont fontWithName:@"Menlo-Bold" size:11.5] ?: [UIFont boldSystemFontOfSize:11.5];
+    UIFont *digitFont = [SILTheme boldFontOfSize:11.5];
     _elapsedLabel = [[UILabel alloc] init];
     _elapsedLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _elapsedLabel.font = digitFont;
@@ -624,7 +630,7 @@
     btn.translatesAutoresizingMaskIntoConstraints = NO;
     [btn setImage:[SILIcons icon:icon size:15.0 color:[SILTheme accentColor]] forState:UIControlStateNormal];
     [btn setTitle:[NSString stringWithFormat:@"  %@", title] forState:UIControlStateNormal];
-    btn.titleLabel.font = [UIFont boldSystemFontOfSize:13.5];
+    btn.titleLabel.font = [SILTheme boldFontOfSize:13.5];
     btn.tintColor = [SILTheme accentColor];
     [SILTheme applyGlossySilverButton:btn cornerRadius:10.0];
     [btn addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
@@ -655,29 +661,39 @@
 - (void)refreshState {
     SILLibraryService *svc = [SILLibraryService sharedService];
     SILTrack *t = [svc currentTrack];
-    UIImage *art = t
-        ? [svc artworkForHash:t.artworkHash title:t.album size:CGSizeMake(380, 380)]
-        : [SILTheme placeholderArtworkForTitle:@"Idle" size:CGSizeMake(380, 380)];
+    NSString *artKey = t
+        ? [NSString stringWithFormat:@"%lld|%@|%@", t.trackId, t.artworkHash ?: @"", t.album ?: @""]
+        : @"__idle__";
 
-    self.artworkView.image = art;
-    self.reflectionView.image = [SILTheme reflectionImageForImage:art heightRatio:0.20];
+    SILAmbientPalette *palette = self.currentPalette ?: [SILAmbientColor defaultSilverPalette];
+    if (![artKey isEqualToString:self.lastArtworkCacheKey]) {
+        self.lastArtworkCacheKey = artKey;
+        UIImage *art = t
+            ? [svc artworkForHash:t.artworkHash title:t.album size:CGSizeMake(380, 380)]
+            : [SILTheme placeholderArtworkForTitle:@"Idle" size:CGSizeMake(380, 380)];
 
-    SILAmbientPalette *palette = t ? [SILAmbientColor paletteForImage:art] : [SILAmbientColor defaultSilverPalette];
-    self.currentPalette = palette;
+        self.artworkView.image = art;
+        self.reflectionView.image = [SILTheme reflectionImageForImage:art heightRatio:0.20];
 
-    self.ambientAuraView.image = [self radialAuraImageWithColor:palette.primaryTint size:480.0];
+        palette = t ? [SILAmbientColor paletteForImage:art] : [SILAmbientColor defaultSilverPalette];
+        self.currentPalette = palette;
 
-    CABasicAnimation *colorAnim = [CABasicAnimation animationWithKeyPath:@"colors"];
-    colorAnim.duration = 0.55;
-    NSArray *newColors = @[
-        (id)[UIColor colorWithWhite:1.0 alpha:0.30].CGColor,
-        (id)[palette.softGlowColor colorWithAlphaComponent:0.55].CGColor,
-        (id)[palette.deepAmbientColor colorWithAlphaComponent:0.75].CGColor
-    ];
-    colorAnim.fromValue = self.bgGradient.colors;
-    colorAnim.toValue = newColors;
-    self.bgGradient.colors = newColors;
-    [self.bgGradient addAnimation:colorAnim forKey:@"ambientBg"];
+        self.ambientAuraView.image = [self radialAuraImageWithColor:palette.primaryTint size:480.0];
+
+        CABasicAnimation *colorAnim = [CABasicAnimation animationWithKeyPath:@"colors"];
+        colorAnim.duration = 0.55;
+        NSArray *newColors = @[
+            (id)[UIColor colorWithWhite:1.0 alpha:0.30].CGColor,
+            (id)[palette.softGlowColor colorWithAlphaComponent:0.55].CGColor,
+            (id)[palette.deepAmbientColor colorWithAlphaComponent:0.75].CGColor
+        ];
+        colorAnim.fromValue = self.bgGradient.colors;
+        colorAnim.toValue = newColors;
+        self.bgGradient.colors = newColors;
+        [self.bgGradient addAnimation:colorAnim forKey:@"ambientBg"];
+
+        [self.scrubber setMinimumTrackImage:[self scrubberTrackImageWithTint:palette.primaryTint filled:YES] forState:UIControlStateNormal];
+    }
 
     if (t) {
         self.titleLabel.text = t.title;
@@ -700,8 +716,6 @@
         ? [UIColor colorWithRed:0.32 green:0.88 blue:0.52 alpha:1.0]
         : [UIColor colorWithRed:0.88 green:0.65 blue:0.25 alpha:1.0];
     self.statusLED.layer.shadowColor = self.statusLED.backgroundColor.CGColor;
-
-    [self.scrubber setMinimumTrackImage:[self scrubberTrackImageWithTint:palette.primaryTint filled:YES] forState:UIControlStateNormal];
 
     UIImage *ppImg = [SILIcons icon:(svc.isPlaying ? SILIconPause : SILIconPlay) size:24.0 color:palette.primaryTint];
     [self.playPauseButton setImage:ppImg forState:UIControlStateNormal];

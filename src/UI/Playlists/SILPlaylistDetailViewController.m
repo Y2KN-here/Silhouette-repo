@@ -64,7 +64,7 @@
     playBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [playBtn setImage:[SILIcons icon:SILIconPlay size:14.0 color:[UIColor whiteColor]] forState:UIControlStateNormal];
     [playBtn setTitle:@"  Play Playlist" forState:UIControlStateNormal];
-    playBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
+    playBtn.titleLabel.font = [SILTheme boldFontOfSize:14.5];
     playBtn.tintColor = [UIColor whiteColor];
     [playBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [SILTheme applyGlossyAccentButton:playBtn accentColor:[SILTheme accentColor] cornerRadius:9.0];
@@ -133,9 +133,9 @@
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cid];
         cell.backgroundColor = [SILTheme surfaceColor];
-        cell.textLabel.font = [UIFont boldSystemFontOfSize:15.5];
+        cell.textLabel.font = [SILTheme boldFontOfSize:15.5];
         cell.textLabel.textColor = [SILTheme primaryTextColor];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:12.5];
+        cell.detailTextLabel.font = [SILTheme regularFontOfSize:12.5];
         cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
     }
     if (self.tracks.count == 0) {

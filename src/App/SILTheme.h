@@ -16,6 +16,10 @@
 + (UIColor *)accentColor;
 + (UIColor *)selectedRowBackgroundColor;
 
++ (UIFont *)boldFontOfSize:(CGFloat)size;
++ (UIFont *)mediumFontOfSize:(CGFloat)size;
++ (UIFont *)regularFontOfSize:(CGFloat)size;
+
 + (void)styleNavigationBar:(UINavigationBar *)navBar;
 + (void)applySilverCardStyleToView:(UIView *)view cornerRadius:(CGFloat)radius;
 + (void)applyArtworkFrameStyleToView:(UIView *)view cornerRadius:(CGFloat)radius;

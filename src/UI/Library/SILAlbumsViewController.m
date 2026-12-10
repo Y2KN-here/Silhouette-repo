@@ -30,14 +30,14 @@
 
         _titleLabel = [[UILabel alloc] init];
         _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _titleLabel.font = [UIFont boldSystemFontOfSize:14.0];
+        _titleLabel.font = [SILTheme boldFontOfSize:14.0];
         _titleLabel.textColor = [SILTheme primaryTextColor];
         [SILTheme applyEmbossedLabelStyle:_titleLabel];
         [self.contentView addSubview:_titleLabel];
 
         _artistLabel = [[UILabel alloc] init];
         _artistLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _artistLabel.font = [UIFont systemFontOfSize:12.5];
+        _artistLabel.font = [SILTheme regularFontOfSize:12.5];
         _artistLabel.textColor = [SILTheme secondaryTextColor];
         [SILTheme applyEmbossedLabelStyle:_artistLabel];
         [self.contentView addSubview:_artistLabel];
@@ -79,6 +79,7 @@
 @property (strong, nonatomic) UIView *emptyCard;
 @property (strong, nonatomic) NSArray<SILAlbum *> *allAlbums;
 @property (strong, nonatomic) NSArray<SILAlbum *> *filteredAlbums;
+@property (assign, nonatomic) CGFloat lastLayoutWidth;
 @end
 
 @implementation SILAlbumsViewController
@@ -107,8 +108,9 @@
 
     self.collectionView = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:layout];
     self.collectionView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.collectionView.backgroundColor = [SILTheme steelTextureColor];
+    self.collectionView.backgroundColor = [UIColor clearColor];
     self.collectionView.alwaysBounceVertical = YES;
+    self.collectionView.showsVerticalScrollIndicator = YES;
     self.collectionView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.collectionView.dataSource = self;
     self.collectionView.delegate = self;
@@ -144,15 +146,15 @@
     UILabel *titleLbl = [[UILabel alloc] init];
     titleLbl.translatesAutoresizingMaskIntoConstraints = NO;
     titleLbl.text = @"Your Silver Music Library Is Empty";
-    titleLbl.font = [UIFont boldSystemFontOfSize:20.0];
+    titleLbl.font = [SILTheme boldFontOfSize:20.0];
     titleLbl.textColor = [SILTheme primaryTextColor];
     titleLbl.textAlignment = NSTextAlignmentCenter;
     [self.emptyCard addSubview:titleLbl];
 
     UILabel *bodyLbl = [[UILabel alloc] init];
     bodyLbl.translatesAutoresizingMaskIntoConstraints = NO;
-    bodyLbl.text = @"Import FLAC albums from Windows 11 via USB (/var/mobile/Media/Silhouette/Music) or Wi-Fi, or load a UI preview library to explore Cover Flow and Now Playing.";
-    bodyLbl.font = [UIFont systemFontOfSize:14.0];
+    bodyLbl.text = @"Import FLAC, ALAC, AAC, MP3 or WAV albums via iFunBox (/var/mobile/Media/Silhouette/Music) or Wi-Fi, or load preview albums.";
+    bodyLbl.font = [SILTheme regularFontOfSize:14.0];
     bodyLbl.textColor = [SILTheme secondaryTextColor];
     bodyLbl.textAlignment = NSTextAlignmentCenter;
     bodyLbl.numberOfLines = 0;
@@ -161,7 +163,7 @@
     UIButton *importBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     importBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [importBtn setTitle:@"Open Import Music" forState:UIControlStateNormal];
-    importBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15.0];
+    importBtn.titleLabel.font = [SILTheme boldFontOfSize:15.0];
     [importBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [SILTheme applyGlossyAccentButton:importBtn accentColor:[SILTheme accentColor] cornerRadius:9.0];
     [importBtn addTarget:self action:@selector(onImportTap:) forControlEvents:UIControlEventTouchUpInside];
@@ -170,7 +172,7 @@
     UIButton *previewBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     previewBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [previewBtn setTitle:@"Load UI Preview Albums" forState:UIControlStateNormal];
-    previewBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
+    previewBtn.titleLabel.font = [SILTheme boldFontOfSize:14.5];
     previewBtn.tintColor = [SILTheme accentColor];
     [SILTheme applyGlossySilverButton:previewBtn cornerRadius:9.0];
     [previewBtn addTarget:self action:@selector(onPreviewTap:) forControlEvents:UIControlEventTouchUpInside];
@@ -238,7 +240,11 @@
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    [self.collectionView.collectionViewLayout invalidateLayout];
+    CGFloat w = CGRectGetWidth(self.collectionView.bounds);
+    if (fabs(w - self.lastLayoutWidth) > 0.5) {
+        self.lastLayoutWidth = w;
+        [self.collectionView.collectionViewLayout invalidateLayout];
+    }
 }
 
 - (void)onImportTap:(id)sender {

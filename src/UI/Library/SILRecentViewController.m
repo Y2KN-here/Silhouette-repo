@@ -35,7 +35,7 @@
     _emptyLabel = [[UILabel alloc] init];
     _emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _emptyLabel.text = @"Tracks and albums you play will appear here with persistent play counts.";
-    _emptyLabel.font = [UIFont boldSystemFontOfSize:15.0];
+    _emptyLabel.font = [SILTheme boldFontOfSize:15.0];
     _emptyLabel.textColor = [SILTheme secondaryTextColor];
     _emptyLabel.textAlignment = NSTextAlignmentCenter;
     _emptyLabel.numberOfLines = 0;
@@ -88,9 +88,9 @@
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cid];
         cell.backgroundColor = [SILTheme surfaceColor];
-        cell.textLabel.font = [UIFont boldSystemFontOfSize:15.5];
+        cell.textLabel.font = [SILTheme boldFontOfSize:15.5];
         cell.textLabel.textColor = [SILTheme primaryTextColor];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:12.5];
+        cell.detailTextLabel.font = [SILTheme regularFontOfSize:12.5];
         cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
         cell.imageView.layer.cornerRadius = 6.0;
         cell.imageView.clipsToBounds = YES;

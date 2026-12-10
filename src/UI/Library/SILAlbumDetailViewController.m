@@ -82,7 +82,7 @@
     UILabel *titleLbl = [[UILabel alloc] init];
     titleLbl.translatesAutoresizingMaskIntoConstraints = NO;
     titleLbl.text = self.album.title;
-    titleLbl.font = [UIFont boldSystemFontOfSize:24.0];
+    titleLbl.font = [SILTheme boldFontOfSize:24.0];
     titleLbl.textColor = [SILTheme primaryTextColor];
     titleLbl.numberOfLines = 2;
     [SILTheme applyEmbossedLabelStyle:titleLbl];
@@ -94,7 +94,7 @@
                       self.album.artist ?: @"Unknown Artist",
                       (long)self.album.year,
                       (long)self.tracks.count];
-    artistLbl.font = [UIFont systemFontOfSize:14.5];
+    artistLbl.font = [SILTheme regularFontOfSize:14.5];
     artistLbl.textColor = [SILTheme secondaryTextColor];
     [SILTheme applyEmbossedLabelStyle:artistLbl];
     [header addSubview:artistLbl];
@@ -103,7 +103,7 @@
     playBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [playBtn setImage:[SILIcons icon:SILIconPlay size:14.0 color:[UIColor whiteColor]] forState:UIControlStateNormal];
     [playBtn setTitle:@"  Play Album" forState:UIControlStateNormal];
-    playBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
+    playBtn.titleLabel.font = [SILTheme boldFontOfSize:14.5];
     playBtn.tintColor = [UIColor whiteColor];
     [playBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [SILTheme applyGlossyAccentButton:playBtn accentColor:pal.primaryTint cornerRadius:9.0];
@@ -114,7 +114,7 @@
     shuffleBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [shuffleBtn setImage:[SILIcons icon:SILIconShuffle size:14.0 color:pal.primaryTint] forState:UIControlStateNormal];
     [shuffleBtn setTitle:@"  Shuffle" forState:UIControlStateNormal];
-    shuffleBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
+    shuffleBtn.titleLabel.font = [SILTheme boldFontOfSize:14.5];
     shuffleBtn.tintColor = pal.primaryTint;
     [SILTheme applyGlossySilverButton:shuffleBtn cornerRadius:9.0];
     [shuffleBtn addTarget:self action:@selector(onShuffleAlbum:) forControlEvents:UIControlEventTouchUpInside];
@@ -237,9 +237,9 @@
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellId];
         cell.backgroundColor = [SILTheme canvasBackgroundColor];
-        cell.textLabel.font = [UIFont boldSystemFontOfSize:15.5];
+        cell.textLabel.font = [SILTheme boldFontOfSize:15.5];
         cell.textLabel.textColor = [SILTheme primaryTextColor];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:12.5];
+        cell.detailTextLabel.font = [SILTheme regularFontOfSize:12.5];
         cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
 
         UIView *accContainer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 150, 24)];
@@ -253,7 +253,7 @@
         UILabel *rightLbl = [[UILabel alloc] initWithFrame:CGRectMake(76, 0, 74, 24)];
         rightLbl.tag = 106;
         rightLbl.textAlignment = NSTextAlignmentRight;
-        rightLbl.font = [UIFont systemFontOfSize:12.5];
+        rightLbl.font = [SILTheme regularFontOfSize:12.5];
         rightLbl.textColor = [SILTheme secondaryTextColor];
         [accContainer addSubview:rightLbl];
         cell.accessoryView = accContainer;

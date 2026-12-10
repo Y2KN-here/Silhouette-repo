@@ -416,6 +416,7 @@ fail:
     _renderCtx.playing = 0;
     OSMemoryBarrier();
     self.isPlaying = NO;
+    [self stopUITickTimer];
     [self updateNowPlayingInfo];
     [self.delegate audioEngineDidChangePlayingState:NO];
 }
@@ -426,6 +427,10 @@ fail:
     _renderCtx.playing = 1;
     OSMemoryBarrier();
     self.isPlaying = YES;
+    [_decodeCondition lock];
+    [_decodeCondition signal];
+    [_decodeCondition unlock];
+    [self startUITickTimer];
     [self updateNowPlayingInfo];
     [self.delegate audioEngineDidChangePlayingState:YES];
 }
@@ -556,7 +561,7 @@ fail:
                 if (nextTrack && nextTrack.filePath.length > 0) {
                     id<SILAudioDecoding> nextDec = [self createDecoderForPath:nextTrack.filePath];
                     if ([nextDec openFileAtPath:nextTrack.filePath outputSampleRate:self.outputSampleRate error:nil]) {
-                        uint64_t boundary = self.seekBaseOutputFrames + decodedOutputFramesThisTrack;
+                        uint64_t boundary = decodedOutputFramesThisTrack;
                         _renderCtx.gaplessBoundaryFrame = boundary;
                         OSMemoryBarrier();
                         _renderCtx.gaplessArmed = 1;
@@ -580,9 +585,30 @@ fail:
 
                 _renderCtx.decoderEOF = 1;
                 OSMemoryBarrier();
+                if (_renderCtx.gaplessFired || _renderCtx.trackEnded) {
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        [self handleEngineEvents];
+                    });
+                }
                 [_decodeCondition lock];
                 if (!self.decodeShouldStop && !self.seekRequested) {
-                    [_decodeCondition waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+                    [_decodeCondition waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.20]];
+                }
+                [_decodeCondition unlock];
+                continue;
+            }
+
+            if (_renderCtx.gaplessFired || _renderCtx.trackEnded) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [self handleEngineEvents];
+                });
+            }
+
+            // Sleep until resumed when paused (zero CPU wakeups while paused)
+            if (!_renderCtx.playing) {
+                [_decodeCondition lock];
+                if (!self.decodeShouldStop && !self.seekRequested && !_renderCtx.playing) {
+                    [_decodeCondition wait];
                 }
                 [_decodeCondition unlock];
                 continue;
@@ -592,7 +618,7 @@ fail:
             if (freeSpace < kSILDecodeChunkFrames) {
                 [_decodeCondition lock];
                 if (!self.decodeShouldStop && !self.seekRequested) {
-                    [_decodeCondition waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+                    [_decodeCondition waitUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.20]];
                 }
                 [_decodeCondition unlock];
                 continue;
@@ -613,11 +639,12 @@ fail:
 
 - (void)startUITickTimer {
     [self stopUITickTimer];
-    self.uiTickTimer = [NSTimer scheduledTimerWithTimeInterval:0.20
-                                                        target:self
-                                                      selector:@selector(onUITick:)
-                                                      userInfo:nil
-                                                       repeats:YES];
+    self.uiTickTimer = [NSTimer timerWithTimeInterval:0.50
+                                               target:self
+                                             selector:@selector(onUITick:)
+                                             userInfo:nil
+                                              repeats:YES];
+    [[NSRunLoop mainRunLoop] addTimer:self.uiTickTimer forMode:NSRunLoopCommonModes];
 }
 
 - (void)stopUITickTimer {
@@ -625,7 +652,7 @@ fail:
     self.uiTickTimer = nil;
 }
 
-- (void)onUITick:(NSTimer *)timer {
+- (void)handleEngineEvents {
     if (_renderCtx.gaplessFired) {
         _renderCtx.gaplessFired = 0;
         OSMemoryBarrier();
@@ -652,9 +679,11 @@ fail:
         _renderCtx.playing = 0;
         OSMemoryBarrier();
         [self.delegate audioEngineDidFinishCurrentTrack];
-        return;
     }
+}
 
+- (void)onUITick:(NSTimer *)timer {
+    [self handleEngineEvents];
     if (self.isPlaying) {
         [self.delegate audioEngineDidUpdatePlaybackTime:[self currentTime]];
     }

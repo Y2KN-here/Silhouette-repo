@@ -76,9 +76,9 @@
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cid];
         cell.backgroundColor = [SILTheme surfaceColor];
-        cell.textLabel.font = [UIFont boldSystemFontOfSize:16.0];
+        cell.textLabel.font = [SILTheme boldFontOfSize:16.0];
         cell.textLabel.textColor = [SILTheme primaryTextColor];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:13.0];
+        cell.detailTextLabel.font = [SILTheme regularFontOfSize:13.0];
         cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
     }
 

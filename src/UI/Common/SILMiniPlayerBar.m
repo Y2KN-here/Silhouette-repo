@@ -59,7 +59,7 @@
 
     _titleLabel = [[UILabel alloc] init];
     _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _titleLabel.font = [UIFont boldSystemFontOfSize:15.0];
+    _titleLabel.font = [SILTheme boldFontOfSize:15.0];
     _titleLabel.textColor = [SILTheme primaryTextColor];
     [SILTheme applyEmbossedLabelStyle:_titleLabel];
     _titleLabel.text = @"Not Playing";
@@ -67,15 +67,15 @@
 
     _subtitleLabel = [[UILabel alloc] init];
     _subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _subtitleLabel.font = [UIFont systemFontOfSize:12.5];
+    _subtitleLabel.font = [SILTheme regularFontOfSize:12.5];
     _subtitleLabel.textColor = [SILTheme secondaryTextColor];
     [SILTheme applyEmbossedLabelStyle:_subtitleLabel];
-    _subtitleLabel.text = @"Import FLAC music via USB or Wi-Fi";
+    _subtitleLabel.text = @"Import FLAC, ALAC, AAC, MP3 or WAV";
     [self addSubview:_subtitleLabel];
 
     _badgeLabel = [[UILabel alloc] init];
     _badgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _badgeLabel.font = [UIFont boldSystemFontOfSize:10.5];
+    _badgeLabel.font = [SILTheme boldFontOfSize:10.5];
     _badgeLabel.textColor = [SILTheme secondaryTextColor];
     _badgeLabel.backgroundColor = [SILTheme surfaceColor];
     _badgeLabel.textAlignment = NSTextAlignmentCenter;
@@ -166,7 +166,7 @@
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
     btn.translatesAutoresizingMaskIntoConstraints = NO;
     [btn setTitle:title forState:UIControlStateNormal];
-    btn.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    btn.titleLabel.font = [SILTheme boldFontOfSize:12.0];
     btn.tintColor = [SILTheme accentColor];
     [SILTheme applyGlossySilverButton:btn cornerRadius:7.0];
     [btn addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];

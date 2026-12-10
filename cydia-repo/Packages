@@ -169,3 +169,22 @@ Depiction: https://y2kn-here.github.io/Silhouette-repo/depictions/com.silhouette
 Icon: https://y2kn-here.github.io/Silhouette-repo/CydiaIcon.png
 Name: Silhouette
 
+Package: com.silhouette.player
+Version: 0.7.0-1
+Architecture: iphoneos-arm
+Maintainer: Silhouette Project <maintainer@example.com>
+Installed-Size: 552
+Depends: firmware (>= 9.0)
+Filename: ./debs/com.silhouette.player_0.7.0-1_iphoneos-arm.deb
+Size: 207066
+MD5sum: 52aaf1c34d99a590ba03bedd475d813a
+SHA1: 0c4409b47f422092655202f21d294d216addbb69
+SHA256: 21317d963757ebdb8a6698c5432a51571b2098c142c6406d064fe03bab6b9e01
+Section: Multimedia
+Priority: optional
+Description: Native offline lossless & compressed music player (FLAC, ALAC, AAC, MP3, WAV) for iPad 2 (iOS 9.3.5, ARMv7). Standalone application installed to /Applications/Silhouette.app with no Substrate or SpringBoard injection.
+Author: Silhouette Project
+Depiction: https://y2kn-here.github.io/Silhouette-repo/depictions/com.silhouette.player.html
+Icon: https://y2kn-here.github.io/Silhouette-repo/CydiaIcon.png
+Name: Silhouette
+

@@ -43,7 +43,7 @@
     _emptyLabel = [[UILabel alloc] init];
     _emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _emptyLabel.text = @"Playback queue is empty.";
-    _emptyLabel.font = [UIFont boldSystemFontOfSize:15.0];
+    _emptyLabel.font = [SILTheme boldFontOfSize:15.0];
     _emptyLabel.textColor = [SILTheme secondaryTextColor];
     [SILTheme applyEmbossedLabelStyle:_emptyLabel];
     [self.view addSubview:_emptyLabel];
@@ -88,8 +88,8 @@
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cid];
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cid];
-        cell.textLabel.font = [UIFont boldSystemFontOfSize:15.5];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:12.5];
+        cell.textLabel.font = [SILTheme boldFontOfSize:15.5];
+        cell.detailTextLabel.font = [SILTheme regularFontOfSize:12.5];
     }
 
     SILLibraryService *svc = [SILLibraryService sharedService];

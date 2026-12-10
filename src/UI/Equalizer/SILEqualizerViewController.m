@@ -36,7 +36,7 @@
     UILabel *eqLbl = [[UILabel alloc] init];
     eqLbl.translatesAutoresizingMaskIntoConstraints = NO;
     eqLbl.text = @"10-Band Equaliser (AudioUnit NBandEQ)";
-    eqLbl.font = [UIFont boldSystemFontOfSize:16.5];
+    eqLbl.font = [SILTheme boldFontOfSize:16.5];
     eqLbl.textColor = [SILTheme primaryTextColor];
     [SILTheme applyEmbossedLabelStyle:eqLbl];
     [_topCard addSubview:eqLbl];
@@ -84,7 +84,7 @@
 
     for (NSInteger i = 0; i < (NSInteger)self.bandNames.count; i++) {
         UILabel *gainLbl = [[UILabel alloc] init];
-        gainLbl.font = [UIFont boldSystemFontOfSize:11.0];
+        gainLbl.font = [SILTheme boldFontOfSize:11.0];
         gainLbl.textColor = [SILTheme secondaryTextColor];
         gainLbl.textAlignment = NSTextAlignmentCenter;
         gainLbl.text = @"0 dB";
@@ -104,7 +104,7 @@
 
         UILabel *freqLbl = [[UILabel alloc] init];
         freqLbl.tag = 1000 + i;
-        freqLbl.font = [UIFont boldSystemFontOfSize:12.0];
+        freqLbl.font = [SILTheme boldFontOfSize:12.0];
         freqLbl.textColor = [SILTheme primaryTextColor];
         freqLbl.textAlignment = NSTextAlignmentCenter;
         freqLbl.text = self.bandNames[i];

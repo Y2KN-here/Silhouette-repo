@@ -56,7 +56,7 @@
     _emptyLabel = [[UILabel alloc] init];
     _emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _emptyLabel.text = @"No artists indexed yet. Import FLAC music to browse by artist.";
-    _emptyLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
+    _emptyLabel.font = [SILTheme mediumFontOfSize:15.0];
     _emptyLabel.textColor = [SILTheme secondaryTextColor];
     _emptyLabel.textAlignment = NSTextAlignmentCenter;
     _emptyLabel.numberOfLines = 0;
@@ -159,9 +159,9 @@
         if (!cell) {
             cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cid];
             cell.backgroundColor = [SILTheme surfaceColor];
-            cell.textLabel.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightSemibold];
+            cell.textLabel.font = [SILTheme boldFontOfSize:15.5];
             cell.textLabel.textColor = [SILTheme primaryTextColor];
-            cell.detailTextLabel.font = [UIFont systemFontOfSize:12.0];
+            cell.detailTextLabel.font = [SILTheme regularFontOfSize:12.0];
             cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
         }
         SILArtist *art = self.artists[indexPath.row];
@@ -180,9 +180,9 @@
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:aid];
         cell.backgroundColor = [SILTheme canvasBackgroundColor];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        cell.textLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
+        cell.textLabel.font = [SILTheme boldFontOfSize:16.0];
         cell.textLabel.textColor = [SILTheme primaryTextColor];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:13.0];
+        cell.detailTextLabel.font = [SILTheme regularFontOfSize:13.0];
         cell.detailTextLabel.textColor = [SILTheme secondaryTextColor];
         cell.imageView.layer.cornerRadius = 6.0;
         cell.imageView.clipsToBounds = YES;

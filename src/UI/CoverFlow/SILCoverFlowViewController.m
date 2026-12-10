@@ -91,7 +91,7 @@
 
     self.albumTitleLabel = [[UILabel alloc] init];
     self.albumTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.albumTitleLabel.font = [UIFont boldSystemFontOfSize:22.0];
+    self.albumTitleLabel.font = [SILTheme boldFontOfSize:22.0];
     self.albumTitleLabel.textColor = [SILTheme primaryTextColor];
     self.albumTitleLabel.textAlignment = NSTextAlignmentCenter;
     [SILTheme applyEmbossedLabelStyle:self.albumTitleLabel];
@@ -99,7 +99,7 @@
 
     self.artistLabel = [[UILabel alloc] init];
     self.artistLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.artistLabel.font = [UIFont systemFontOfSize:15.0];
+    self.artistLabel.font = [SILTheme regularFontOfSize:15.0];
     self.artistLabel.textColor = [SILTheme secondaryTextColor];
     self.artistLabel.textAlignment = NSTextAlignmentCenter;
     [SILTheme applyEmbossedLabelStyle:self.artistLabel];
@@ -109,7 +109,7 @@
     self.playCenterButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.playCenterButton setImage:[SILIcons icon:SILIconPlay size:15.0 color:[SILTheme accentColor]] forState:UIControlStateNormal];
     [self.playCenterButton setTitle:@"  Play Album" forState:UIControlStateNormal];
-    self.playCenterButton.titleLabel.font = [UIFont boldSystemFontOfSize:14.5];
+    self.playCenterButton.titleLabel.font = [SILTheme boldFontOfSize:14.5];
     self.playCenterButton.tintColor = [SILTheme accentColor];
     [SILTheme applyGlossySilverButton:self.playCenterButton cornerRadius:9.0];
     [self.playCenterButton addTarget:self action:@selector(onPlayCenter:) forControlEvents:UIControlEventTouchUpInside];
@@ -118,7 +118,7 @@
     self.emptyLabel = [[UILabel alloc] init];
     self.emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.emptyLabel.text = @"Import FLAC albums (or load UI Preview Albums from Import Music) to browse in Cover Flow.";
-    self.emptyLabel.font = [UIFont boldSystemFontOfSize:15.0];
+    self.emptyLabel.font = [SILTheme boldFontOfSize:15.0];
     self.emptyLabel.textColor = [SILTheme secondaryTextColor];
     self.emptyLabel.textAlignment = NSTextAlignmentCenter;
     self.emptyLabel.numberOfLines = 0;

@@ -79,6 +79,14 @@
   <div class="section-title">Version History</div>
   <div class="group">
     <div class="row">
+      <strong>0.7.0-1 (Battery Optimization, Auto-Advance Fix, Unified Helvetica Neue &amp; Scroll Polish)</strong>
+      <ul>
+        <li>Optimized battery usage: decode thread now sleeps cleanly when paused (zero CPU wakeups), ring-buffer idle polling reduced by 90%, UI tick lowered to 2 Hz and paused when idle, and Now Playing ambient color/aura/reflection generation is cached per track.</li>
+        <li>Fixed Now Playing &amp; Lock Screen failing to auto-update on track transitions (removed erroneous <code>seekBaseOutputFrames</code> offset from gapless boundary and dispatched track-end/gapless events directly from the background decode loop).</li>
+        <li>Unified classic <strong>Helvetica Neue</strong> typography across all screens, softened brushed-aluminum grain, and eliminated Albums grid scroll bars / redundant layout invalidation.</li>
+      </ul>
+    </div>
+    <div class="row">
       <strong>0.6.2-1 (Screen-Off Audio Fix, Always-On Mode &amp; Audiophile Deck UI)</strong>
       <ul>
         <li>Fixed audio stopping when the iPad screen locks by configuring <code>kAudioUnitProperty_MaximumFramesPerSlice = 4096</code> on <code>AUNBandEQ</code> &amp; <code>RemoteIO</code> and registering remote control &amp; media reset handlers.</li>
