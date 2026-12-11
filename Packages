@@ -1,3 +1,22 @@
+Package: com.silhouette.classic
+Version: 0.1
+Architecture: iphoneos-arm
+Maintainer: Silhouette Project <maintainer@example.com>
+Installed-Size: 520
+Depends: firmware (>= 6.0)
+Filename: ./debs/com.silhouette.classic_0.1_iphoneos-arm.deb
+Size: 190222
+MD5sum: d4b5fa2c5e7320a7e226353342da83a2
+SHA1: 167d8c68c81a47ae1e40b3481f471cd27e42f665
+SHA256: 6e9c020d19418545402719d52d828a073a1ca7ef78888152416f259e7d63fb4f
+Section: Multimedia
+Priority: optional
+Description: Native offline lossless & compressed music player (FLAC, ALAC, AAC, MP3, WAV) for iOS 6.1.3+ (ARMv7) with classic iOS 6 Apple design. Standalone application installed to /Applications/SilhouetteClassic.app with no Substrate or SpringBoard injection.
+Author: Silhouette Project
+Depiction: https://y2kn-here.github.io/Silhouette-repo/depictions/com.silhouette.player.html
+Icon: https://y2kn-here.github.io/Silhouette-repo/CydiaIcon.png
+Name: Silhouette Classic
+
 Package: com.silhouette.player
 Version: 0.1.0-1
 Architecture: iphoneos-arm
