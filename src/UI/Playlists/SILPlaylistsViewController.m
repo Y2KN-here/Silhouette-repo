@@ -1,6 +1,7 @@
 #import "SILPlaylistsViewController.h"
 #import "SILPlaylistDetailViewController.h"
 #import "App/SILTheme.h"
+#import "App/SILCompat.h"
 #import "Library/SILLibraryService.h"
 #import "Library/SILModels.h"
 
@@ -24,22 +25,16 @@
                                                                                            target:self
                                                                                            action:@selector(onCreatePlaylist:)];
 
-    _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleGrouped];
-    _tableView.translatesAutoresizingMaskIntoConstraints = NO;
+    _tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleGrouped];
+    _tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _tableView.backgroundColor = [SILTheme steelTextureColor];
+    _tableView.backgroundView = nil;
     _tableView.separatorColor = [SILTheme subtleSeparatorColor];
     _tableView.dataSource = self;
     _tableView.delegate = self;
     _tableView.rowHeight = 60.0;
-    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 84.0)];
+    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 24.0)];
     [self.view addSubview:_tableView];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [_tableView.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [_tableView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_tableView.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor]
-    ]];
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reloadData) name:SILLibraryDidChangeNotification object:nil];
     [self reloadData];
@@ -51,19 +46,16 @@
 }
 
 - (void)onCreatePlaylist:(id)sender {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"New Playlist"
-                                                                   message:@"Enter a name for your offline playlist."
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-        textField.placeholder = @"Playlist Name";
-        textField.autocapitalizationType = UITextAutocapitalizationTypeWords;
+    [SILCompatAlert showTextPromptWithTitle:@"New Playlist"
+                                    message:@"Enter a name for your offline playlist."
+                                placeholder:@"Playlist Name"
+                                initialText:@""
+                               confirmTitle:@"Create"
+                                 completion:^(NSString *name) {
+        if (name.length > 0) {
+            [[SILLibraryService sharedService] createPlaylistNamed:name];
+        }
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Create" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        NSString *name = alert.textFields.firstObject.text;
-        [[SILLibraryService sharedService] createPlaylistNamed:name];
-    }]];
-    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {

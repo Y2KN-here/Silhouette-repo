@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 022
 
-# Builds and verifies the standalone Silhouette .deb for iOS 9.3.5 / ARMv7.
+# Builds and verifies the standalone Silhouette .deb for iOS 6.1.3+ / ARMv7.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
@@ -46,6 +46,6 @@ if dpkg-deb -c "$LATEST_DEB" | grep -q "MobileSubstrate"; then
     echo "ERROR: Unexpected MobileSubstrate path found in standalone app package!"
     exit 1
 fi
-dpkg-deb -c "$LATEST_DEB" | grep -q "Applications/Silhouette.app/Silhouette"
+dpkg-deb -c "$LATEST_DEB" | grep -q "Applications/SilhouetteClassic.app/SilhouetteClassic"
 
-echo "Verification passed: standalone /Applications/Silhouette.app .deb ready."
+echo "Verification passed: standalone /Applications/SilhouetteClassic.app .deb ready."

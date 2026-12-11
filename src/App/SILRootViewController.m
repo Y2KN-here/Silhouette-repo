@@ -1,7 +1,7 @@
 #import "SILRootViewController.h"
 #import "App/SILTheme.h"
+#import "App/SILCompat.h"
 #import "App/SILIcons.h"
-#import "App/SILAmbientColor.h"
 #import "Library/SILLibraryService.h"
 #import "UI/Common/SILMiniPlayerBar.h"
 #import "UI/Common/SILSilverChromeView.h"
@@ -28,9 +28,11 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
 
 @interface SILRootViewController () <UITableViewDataSource, UITableViewDelegate, SILMiniPlayerBarDelegate>
 @property (strong, nonatomic) UIView *sidebarContainer;
-@property (strong, nonatomic) CAGradientLayer *sidebarGradient;
+@property (strong, nonatomic) UIView *sidebarHeaderView;
+@property (strong, nonatomic) CAGradientLayer *sidebarHeaderGradient;
 @property (strong, nonatomic) UILabel *brandLabel;
 @property (strong, nonatomic) UILabel *brandSubLabel;
+@property (strong, nonatomic) UIView *sidebarHeaderBorder;
 @property (strong, nonatomic) UITableView *sidebarTable;
 @property (strong, nonatomic) UIView *sidebarDivider;
 
@@ -43,10 +45,6 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
 @property (strong, nonatomic) NSArray<NSDictionary *> *sidebarSections;
 @property (assign, nonatomic) SILSectionIndex activeSection;
 @property (strong, nonatomic) NSMutableDictionary<NSNumber *, UIViewController *> *cachedViewControllers;
-@property (strong, nonatomic) UIColor *activeAmbientTint;
-
-@property (strong, nonatomic) NSArray<NSLayoutConstraint *> *landscapeConstraints;
-@property (strong, nonatomic) NSArray<NSLayoutConstraint *> *portraitConstraints;
 @end
 
 @implementation SILRootViewController
@@ -55,11 +53,18 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
+- (BOOL)shouldAutorotateToInterfaceOrientation:(UIInterfaceOrientation)toInterfaceOrientation {
+    return YES;
+}
+
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskAll;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = [SILTheme canvasBackgroundColor];
     self.cachedViewControllers = [NSMutableDictionary dictionary];
-    self.activeAmbientTint = [SILTheme accentColor];
 
     self.sidebarSections = @[
         @{@"header": @"LIBRARY", @"items": @[
@@ -80,7 +85,6 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
 
     [self buildSidebar];
     [self buildDetailAndChrome];
-    [self setupAdaptiveConstraints];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(refreshMiniPlayer)
@@ -97,82 +101,64 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
 
 - (void)buildSidebar {
     _sidebarContainer = [[UIView alloc] init];
-    _sidebarContainer.translatesAutoresizingMaskIntoConstraints = NO;
-    _sidebarContainer.backgroundColor = [SILTheme steelTextureColor];
+    _sidebarContainer.backgroundColor = [UIColor colorWithRed:0.847 green:0.871 blue:0.902 alpha:1.0];
     [self.view addSubview:_sidebarContainer];
 
+    _sidebarHeaderView = [[UIView alloc] init];
+    _sidebarHeaderGradient = [SILTheme silverHeaderGradientWithBounds:CGRectZero];
+    [_sidebarHeaderView.layer insertSublayer:_sidebarHeaderGradient atIndex:0];
+    [_sidebarContainer addSubview:_sidebarHeaderView];
+
     _brandLabel = [[UILabel alloc] init];
-    _brandLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _brandLabel.backgroundColor = [UIColor clearColor];
     _brandLabel.text = @"Silhouette";
-    _brandLabel.font = [SILTheme boldFontOfSize:22.0];
+    _brandLabel.font = [SILTheme boldFontOfSize:18.0];
     _brandLabel.textColor = [SILTheme primaryTextColor];
     [SILTheme applyEmbossedLabelStyle:_brandLabel];
-    [_sidebarContainer addSubview:_brandLabel];
+    [_sidebarHeaderView addSubview:_brandLabel];
 
     _brandSubLabel = [[UILabel alloc] init];
-    _brandSubLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _brandSubLabel.text = @"LOSSLESS FLAC PLAYER";
-    _brandSubLabel.font = [SILTheme boldFontOfSize:10.0];
+    _brandSubLabel.backgroundColor = [UIColor clearColor];
+    _brandSubLabel.text = @"LOSSLESS PLAYER";
+    _brandSubLabel.font = [SILTheme boldFontOfSize:9.5];
     _brandSubLabel.textColor = [SILTheme secondaryTextColor];
     [SILTheme applyEmbossedLabelStyle:_brandSubLabel];
-    [_sidebarContainer addSubview:_brandSubLabel];
+    [_sidebarHeaderView addSubview:_brandSubLabel];
+
+    _sidebarHeaderBorder = [[UIView alloc] init];
+    _sidebarHeaderBorder.backgroundColor = [SILTheme darkSteelBorderColor];
+    [_sidebarHeaderView addSubview:_sidebarHeaderBorder];
 
     _sidebarTable = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleGrouped];
-    _sidebarTable.translatesAutoresizingMaskIntoConstraints = NO;
     _sidebarTable.backgroundColor = [UIColor clearColor];
+    _sidebarTable.backgroundView = nil;
     _sidebarTable.separatorStyle = UITableViewCellSeparatorStyleNone;
     _sidebarTable.dataSource = self;
     _sidebarTable.delegate = self;
-    _sidebarTable.rowHeight = 42.0;
+    _sidebarTable.rowHeight = 40.0;
     [_sidebarContainer addSubview:_sidebarTable];
 
     _sidebarDivider = [[UIView alloc] init];
-    _sidebarDivider.translatesAutoresizingMaskIntoConstraints = NO;
     _sidebarDivider.backgroundColor = [SILTheme darkSteelBorderColor];
     [self.view addSubview:_sidebarDivider];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [_brandLabel.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor constant:18.0],
-        [_brandLabel.leadingAnchor constraintEqualToAnchor:_sidebarContainer.leadingAnchor constant:18.0],
-        [_brandLabel.trailingAnchor constraintEqualToAnchor:_sidebarContainer.trailingAnchor constant:-12.0],
-
-        [_brandSubLabel.topAnchor constraintEqualToAnchor:_brandLabel.bottomAnchor constant:2.0],
-        [_brandSubLabel.leadingAnchor constraintEqualToAnchor:_brandLabel.leadingAnchor],
-
-        [_sidebarTable.topAnchor constraintEqualToAnchor:_brandSubLabel.bottomAnchor constant:8.0],
-        [_sidebarTable.leadingAnchor constraintEqualToAnchor:_sidebarContainer.leadingAnchor],
-        [_sidebarTable.trailingAnchor constraintEqualToAnchor:_sidebarContainer.trailingAnchor],
-        [_sidebarTable.bottomAnchor constraintEqualToAnchor:_sidebarContainer.bottomAnchor]
-    ]];
 }
 
 - (void)buildDetailAndChrome {
     _detailContainer = [[UIView alloc] init];
-    _detailContainer.translatesAutoresizingMaskIntoConstraints = NO;
     _detailContainer.backgroundColor = [SILTheme canvasBackgroundColor];
     [self.view addSubview:_detailContainer];
 
     _detailNav = [[UINavigationController alloc] init];
     [SILTheme styleNavigationBar:_detailNav.navigationBar];
     [self addChildViewController:_detailNav];
-    _detailNav.view.translatesAutoresizingMaskIntoConstraints = NO;
     [_detailContainer addSubview:_detailNav.view];
     [_detailNav didMoveToParentViewController:self];
 
-    [NSLayoutConstraint activateConstraints:@[
-        [_detailNav.view.topAnchor constraintEqualToAnchor:_detailContainer.topAnchor],
-        [_detailNav.view.leadingAnchor constraintEqualToAnchor:_detailContainer.leadingAnchor],
-        [_detailNav.view.trailingAnchor constraintEqualToAnchor:_detailContainer.trailingAnchor],
-        [_detailNav.view.bottomAnchor constraintEqualToAnchor:_detailContainer.bottomAnchor]
-    ]];
-
     _miniPlayerBar = [[SILMiniPlayerBar alloc] init];
-    _miniPlayerBar.translatesAutoresizingMaskIntoConstraints = NO;
     _miniPlayerBar.delegate = self;
     [self.view addSubview:_miniPlayerBar];
 
     _portraitTabBar = [[SILSilverChromeView alloc] init];
-    _portraitTabBar.translatesAutoresizingMaskIntoConstraints = NO;
     _portraitTabBar.showsBottomBorder = NO;
     [self.view addSubview:_portraitTabBar];
 
@@ -185,8 +171,7 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     ];
     NSMutableArray *btns = [NSMutableArray array];
     for (NSDictionary *t in tabs) {
-        UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
-        btn.translatesAutoresizingMaskIntoConstraints = NO;
+        UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
         [btn setTitle:t[@"title"] forState:UIControlStateNormal];
         btn.titleLabel.font = [SILTheme boldFontOfSize:13.0];
         btn.tag = [t[@"section"] integerValue];
@@ -195,93 +180,61 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
         [btns addObject:btn];
     }
     self.portraitTabButtons = btns;
-
-    for (NSInteger i = 0; i < (NSInteger)btns.count; i++) {
-        UIButton *b = btns[i];
-        [b.topAnchor constraintEqualToAnchor:_portraitTabBar.topAnchor constant:2.0].active = YES;
-        [b.bottomAnchor constraintEqualToAnchor:_portraitTabBar.bottomAnchor].active = YES;
-        if (i == 0) {
-            [b.leadingAnchor constraintEqualToAnchor:_portraitTabBar.leadingAnchor].active = YES;
-        } else {
-            UIButton *prev = btns[i - 1];
-            [b.leadingAnchor constraintEqualToAnchor:prev.trailingAnchor].active = YES;
-            [b.widthAnchor constraintEqualToAnchor:prev.widthAnchor].active = YES;
-        }
-        if (i == (NSInteger)btns.count - 1) {
-            [b.trailingAnchor constraintEqualToAnchor:_portraitTabBar.trailingAnchor].active = YES;
-        }
-    }
-}
-
-- (void)setupAdaptiveConstraints {
-    self.landscapeConstraints = @[
-        [_sidebarContainer.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [_sidebarContainer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_sidebarContainer.bottomAnchor constraintEqualToAnchor:_miniPlayerBar.topAnchor],
-        [_sidebarContainer.widthAnchor constraintEqualToConstant:236.0],
-
-        [_sidebarDivider.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [_sidebarDivider.leadingAnchor constraintEqualToAnchor:_sidebarContainer.trailingAnchor],
-        [_sidebarDivider.bottomAnchor constraintEqualToAnchor:_miniPlayerBar.topAnchor],
-        [_sidebarDivider.widthAnchor constraintEqualToConstant:1.0],
-
-        [_detailContainer.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [_detailContainer.leadingAnchor constraintEqualToAnchor:_sidebarDivider.trailingAnchor],
-        [_detailContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_detailContainer.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-
-        [_miniPlayerBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_miniPlayerBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_miniPlayerBar.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor],
-        [_miniPlayerBar.heightAnchor constraintEqualToConstant:68.0]
-    ];
-
-    self.portraitConstraints = @[
-        [_detailContainer.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [_detailContainer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_detailContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_detailContainer.bottomAnchor constraintEqualToAnchor:_portraitTabBar.topAnchor],
-
-        [_miniPlayerBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_miniPlayerBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_miniPlayerBar.bottomAnchor constraintEqualToAnchor:_portraitTabBar.topAnchor],
-        [_miniPlayerBar.heightAnchor constraintEqualToConstant:68.0],
-
-        [_portraitTabBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_portraitTabBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_portraitTabBar.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor],
-        [_portraitTabBar.heightAnchor constraintEqualToConstant:48.0]
-    ];
-
-    [self updateAdaptiveLayoutForSize:self.view.bounds.size];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    self.sidebarGradient.frame = self.sidebarContainer.bounds;
-    [self updateAdaptiveLayoutForSize:self.view.bounds.size];
+    [self layoutViewsForSize:self.view.bounds.size];
 }
 
-- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
-    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
-    [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
-        [self updateAdaptiveLayoutForSize:size];
-        [self.view layoutIfNeeded];
-    } completion:nil];
+- (void)willAnimateRotationToInterfaceOrientation:(UIInterfaceOrientation)toInterfaceOrientation duration:(NSTimeInterval)duration {
+    [super willAnimateRotationToInterfaceOrientation:toInterfaceOrientation duration:duration];
+    [self layoutViewsForSize:self.view.bounds.size];
 }
 
-- (void)updateAdaptiveLayoutForSize:(CGSize)size {
-    BOOL landscape = size.width > size.height;
+- (void)layoutViewsForSize:(CGSize)size {
+    BOOL landscape = (size.width > size.height) && (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad);
+    CGFloat miniH = 60.0;
+    CGFloat tabH = 44.0;
+    CGFloat sidebarW = 228.0;
+
     self.sidebarContainer.hidden = !landscape;
     self.sidebarDivider.hidden = !landscape;
     self.portraitTabBar.hidden = landscape;
 
     if (landscape) {
-        [NSLayoutConstraint deactivateConstraints:self.portraitConstraints];
-        [NSLayoutConstraint activateConstraints:self.landscapeConstraints];
+        CGFloat topH = size.height - miniH;
+        self.sidebarContainer.frame = CGRectMake(0.0, 0.0, sidebarW, topH);
+        self.sidebarHeaderView.frame = CGRectMake(0.0, 0.0, sidebarW, 44.0);
+        self.sidebarHeaderGradient.frame = self.sidebarHeaderView.bounds;
+        self.brandLabel.frame = CGRectMake(14.0, 4.0, sidebarW - 28.0, 22.0);
+        self.brandSubLabel.frame = CGRectMake(14.0, 25.0, sidebarW - 28.0, 13.0);
+        self.sidebarHeaderBorder.frame = CGRectMake(0.0, 43.0, sidebarW, 1.0);
+        self.sidebarTable.frame = CGRectMake(0.0, 44.0, sidebarW, topH - 44.0);
+
+        self.sidebarDivider.frame = CGRectMake(sidebarW, 0.0, 1.0, topH);
+        self.detailContainer.frame = CGRectMake(sidebarW + 1.0, 0.0, size.width - sidebarW - 1.0, topH);
+        self.detailNav.view.frame = self.detailContainer.bounds;
+
+        self.miniPlayerBar.frame = CGRectMake(0.0, topH, size.width, miniH);
     } else {
-        [NSLayoutConstraint deactivateConstraints:self.landscapeConstraints];
-        [NSLayoutConstraint activateConstraints:self.portraitConstraints];
+        CGFloat detailH = size.height - miniH - tabH;
+        self.detailContainer.frame = CGRectMake(0.0, 0.0, size.width, detailH);
+        self.detailNav.view.frame = self.detailContainer.bounds;
+
+        self.miniPlayerBar.frame = CGRectMake(0.0, detailH, size.width, miniH);
+        self.portraitTabBar.frame = CGRectMake(0.0, detailH + miniH, size.width, tabH);
+
+        NSInteger count = self.portraitTabButtons.count;
+        if (count > 0) {
+            CGFloat btnW = floor(size.width / (CGFloat)count);
+            for (NSInteger i = 0; i < count; i++) {
+                UIButton *b = self.portraitTabButtons[i];
+                CGFloat x = i * btnW;
+                CGFloat w = (i == count - 1) ? (size.width - x) : btnW;
+                b.frame = CGRectMake(x, 2.0, w, tabH - 2.0);
+            }
+        }
     }
 }
 
@@ -343,7 +296,15 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
                                        self.activeSection == SILSectionQueue ||
                                        self.activeSection == SILSectionEqualizer ||
                                        self.activeSection == SILSectionImport));
-        b.tintColor = active ? self.activeAmbientTint : [SILTheme secondaryTextColor];
+        if (active) {
+            [b setTitleColor:[SILTheme accentColor] forState:UIControlStateNormal];
+            [b setTitleShadowColor:[UIColor colorWithWhite:1.0 alpha:0.9] forState:UIControlStateNormal];
+            b.titleLabel.shadowOffset = CGSizeMake(0.0, 1.0);
+        } else {
+            [b setTitleColor:[SILTheme secondaryTextColor] forState:UIControlStateNormal];
+            [b setTitleShadowColor:[UIColor colorWithWhite:1.0 alpha:0.75] forState:UIControlStateNormal];
+            b.titleLabel.shadowOffset = CGSizeMake(0.0, 1.0);
+        }
     }
 }
 
@@ -353,27 +314,19 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
         return;
     }
 
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"More"
-                                                                   message:nil
-                                                            preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Recently Played" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        [weakSelf selectSection:SILSectionRecent];
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Up Next Queue" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        [weakSelf selectSection:SILSectionQueue];
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Equaliser" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        [weakSelf selectSection:SILSectionEqualizer];
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Import Music" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        [weakSelf selectSection:SILSectionImport];
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-
-    sheet.popoverPresentationController.sourceView = sender;
-    sheet.popoverPresentationController.sourceRect = sender.bounds;
-    [self presentViewController:sheet animated:YES completion:nil];
+    [SILCompatAlert showActionSheetWithTitle:@"More"
+                                    fromView:sender
+                                buttonTitles:@[@"Recently Played", @"Up Next Queue", @"Equaliser", @"Import Music"]
+                                  completion:^(NSInteger index) {
+        switch (index) {
+            case 0: [weakSelf selectSection:SILSectionRecent]; break;
+            case 1: [weakSelf selectSection:SILSectionQueue]; break;
+            case 2: [weakSelf selectSection:SILSectionEqualizer]; break;
+            case 3: [weakSelf selectSection:SILSectionImport]; break;
+            default: break;
+        }
+    }];
 }
 
 #pragma mark - SILMiniPlayerBarDelegate
@@ -384,12 +337,6 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     CGFloat progress = (t && t.duration > 0) ? (CGFloat)(svc.currentTime / t.duration) : 0.0f;
     UIImage *art = t ? [svc artworkForHash:t.artworkHash title:t.album size:CGSizeMake(48, 48)] : nil;
     [self.miniPlayerBar configureWithTrack:t isPlaying:svc.isPlaying progress:progress artwork:art];
-
-    SILAmbientPalette *pal = art ? [SILAmbientColor paletteForImage:art] : [SILAmbientColor defaultSilverPalette];
-    self.activeAmbientTint = pal.primaryTint;
-    self.detailNav.navigationBar.tintColor = pal.primaryTint;
-    [self.sidebarTable reloadData];
-    [self refreshPortraitTabColors];
 }
 
 - (void)refreshMiniPlayerProgress {
@@ -447,23 +394,36 @@ typedef NS_ENUM(NSInteger, SILSectionIndex) {
     BOOL active = (sec == self.activeSection);
 
     if (active) {
-        cell.backgroundColor = self.activeAmbientTint;
+        UIView *selBg = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 228, 40)];
+        CAGradientLayer *grad = [SILTheme classicAquaSelectionGradientWithBounds:selBg.bounds];
+        [selBg.layer insertSublayer:grad atIndex:0];
+        UIView *topLine = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 228, 1)];
+        topLine.backgroundColor = [UIColor colorWithRed:0.48 green:0.72 blue:0.96 alpha:1.0];
+        topLine.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [selBg addSubview:topLine];
+        UIView *botLine = [[UIView alloc] initWithFrame:CGRectMake(0, 39, 228, 1)];
+        botLine.backgroundColor = [UIColor colorWithRed:0.11 green:0.34 blue:0.64 alpha:1.0];
+        botLine.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [selBg addSubview:botLine];
+        cell.backgroundView = selBg;
+        cell.backgroundColor = [SILTheme accentColor];
+        cell.textLabel.backgroundColor = [UIColor clearColor];
         cell.textLabel.textColor = [UIColor whiteColor];
-        cell.textLabel.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.35];
+        cell.textLabel.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.45];
         cell.textLabel.shadowOffset = CGSizeMake(0.0, -1.0);
         cell.imageView.image = [SILIcons icon:iconType size:17.0 color:[UIColor whiteColor]];
-        cell.imageView.tintColor = [UIColor whiteColor];
     } else {
+        cell.backgroundView = nil;
         cell.backgroundColor = [UIColor clearColor];
+        cell.textLabel.backgroundColor = [UIColor clearColor];
         cell.textLabel.textColor = [SILTheme primaryTextColor];
         cell.textLabel.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.85];
         cell.textLabel.shadowOffset = CGSizeMake(0.0, 1.0);
         cell.imageView.image = [SILIcons icon:iconType size:17.0 color:[SILTheme secondaryTextColor]];
-        cell.imageView.tintColor = [SILTheme secondaryTextColor];
     }
 
     cell.textLabel.text = item[@"title"];
-    cell.textLabel.font = active ? [SILTheme boldFontOfSize:15.0] : [SILTheme mediumFontOfSize:15.0];
+    cell.textLabel.font = active ? [SILTheme boldFontOfSize:14.5] : [SILTheme mediumFontOfSize:14.5];
     return cell;
 }
 

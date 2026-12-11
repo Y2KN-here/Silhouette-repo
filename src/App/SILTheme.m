@@ -97,61 +97,65 @@
 + (void)styleNavigationBar:(UINavigationBar *)navBar {
     navBar.translucent = NO;
     [navBar setBackgroundImage:[self metallicBarBackgroundImageForHeight:44.0] forBarMetrics:UIBarMetricsDefault];
-    navBar.shadowImage = [[UIImage alloc] init];
-    navBar.tintColor = [self accentColor];
+    if ([navBar respondsToSelector:@selector(setShadowImage:)]) {
+        navBar.shadowImage = [[UIImage alloc] init];
+    }
+    navBar.tintColor = [UIColor colorWithRed:0.78 green:0.80 blue:0.84 alpha:1.0];
 
-    NSShadow *emboss = [[NSShadow alloc] init];
-    emboss.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.85];
-    emboss.shadowOffset = CGSizeMake(0.0, 1.0);
-    navBar.titleTextAttributes = @{
-        NSForegroundColorAttributeName: [self primaryTextColor],
-        NSFontAttributeName: [self boldFontOfSize:18.0],
-        NSShadowAttributeName: emboss
+    NSDictionary *attrs = @{
+        UITextAttributeTextColor: [self primaryTextColor],
+        UITextAttributeFont: [self boldFontOfSize:18.0],
+        UITextAttributeTextShadowColor: [UIColor colorWithWhite:1.0 alpha:0.85],
+        UITextAttributeTextShadowOffset: [NSValue valueWithUIOffset:UIOffsetMake(0.0, 1.0)]
     };
+    navBar.titleTextAttributes = attrs;
 }
 
 + (void)applySilverCardStyleToView:(UIView *)view cornerRadius:(CGFloat)radius {
     view.backgroundColor = [self surfaceColor];
-    view.layer.cornerRadius = radius;
+    view.layer.cornerRadius = MIN(radius, 6.0);
     view.layer.borderWidth = 1.0;
     view.layer.borderColor = [self hairlineBorderColor].CGColor;
     view.layer.shadowColor = [UIColor blackColor].CGColor;
-    view.layer.shadowOpacity = 0.14f;
-    view.layer.shadowRadius = 6.0f;
-    view.layer.shadowOffset = CGSizeMake(0.0f, 2.0f);
+    view.layer.shadowOpacity = 0.10f;
+    view.layer.shadowRadius = 2.0f;
+    view.layer.shadowOffset = CGSizeMake(0.0f, 1.0f);
 }
 
 + (void)applyArtworkFrameStyleToView:(UIView *)view cornerRadius:(CGFloat)radius {
     view.backgroundColor = [self elevatedSilverColor];
-    view.layer.cornerRadius = radius;
+    view.layer.cornerRadius = MIN(radius, 2.0);
     view.layer.borderWidth = 1.0;
-    view.layer.borderColor = [self darkSteelBorderColor].CGColor;
+    view.layer.borderColor = [UIColor colorWithWhite:0.0 alpha:0.35].CGColor;
     view.layer.shadowColor = [UIColor blackColor].CGColor;
-    view.layer.shadowOpacity = 0.28f;
-    view.layer.shadowRadius = 10.0f;
-    view.layer.shadowOffset = CGSizeMake(0.0f, 5.0f);
+    view.layer.shadowOpacity = 0.25f;
+    view.layer.shadowRadius = 4.0f;
+    view.layer.shadowOffset = CGSizeMake(0.0f, 2.0f);
 }
 
 + (void)applyGlossySilverButton:(UIButton *)button cornerRadius:(CGFloat)radius {
-    button.layer.cornerRadius = radius;
-    button.layer.borderWidth = 1.0;
-    button.layer.borderColor = [self darkSteelBorderColor].CGColor;
-    button.layer.shadowColor = [UIColor blackColor].CGColor;
-    button.layer.shadowOpacity = 0.14f;
-    button.layer.shadowRadius = 2.0f;
-    button.layer.shadowOffset = CGSizeMake(0.0f, 1.0f);
-    button.backgroundColor = [UIColor colorWithRed:0.933 green:0.945 blue:0.961 alpha:1.0];
+    button.layer.cornerRadius = MIN(radius, 5.0);
+    button.layer.borderWidth = 0.0;
+    button.layer.shadowOpacity = 0.0f;
+    button.backgroundColor = [UIColor clearColor];
+    [button setBackgroundImage:[self classicSilverBarButtonBackground] forState:UIControlStateNormal];
+    [button setTitleColor:[self primaryTextColor] forState:UIControlStateNormal];
+    [button setTitleShadowColor:[UIColor colorWithWhite:1.0 alpha:0.85] forState:UIControlStateNormal];
+    button.titleLabel.shadowOffset = CGSizeMake(0.0, 1.0);
 }
 
 + (void)applyGlossyAccentButton:(UIButton *)button accentColor:(UIColor *)accent cornerRadius:(CGFloat)radius {
-    button.layer.cornerRadius = radius;
+    button.layer.cornerRadius = MIN(radius, 5.0);
     button.layer.borderWidth = 1.0;
-    button.layer.borderColor = [UIColor colorWithWhite:0.0 alpha:0.25].CGColor;
+    button.layer.borderColor = [UIColor colorWithRed:0.10 green:0.31 blue:0.62 alpha:1.0].CGColor;
     button.layer.shadowColor = [UIColor blackColor].CGColor;
-    button.layer.shadowOpacity = 0.20f;
-    button.layer.shadowRadius = 3.0f;
-    button.layer.shadowOffset = CGSizeMake(0.0f, 1.5f);
+    button.layer.shadowOpacity = 0.18f;
+    button.layer.shadowRadius = 1.5f;
+    button.layer.shadowOffset = CGSizeMake(0.0f, 1.0f);
     button.backgroundColor = accent ?: [self accentColor];
+    [button setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [button setTitleShadowColor:[UIColor colorWithWhite:0.0 alpha:0.45] forState:UIControlStateNormal];
+    button.titleLabel.shadowOffset = CGSizeMake(0.0, -1.0);
 }
 
 + (void)applyEmbossedLabelStyle:(UILabel *)label {
@@ -253,6 +257,111 @@
     return layer;
 }
 
++ (CAGradientLayer *)classicDarkGlossyBarGradientWithBounds:(CGRect)bounds {
+    CAGradientLayer *layer = [CAGradientLayer layer];
+    layer.frame = bounds;
+    // Classic iOS 6 Music.app black glossy split bar
+    layer.colors = @[
+        (id)[UIColor colorWithRed:0.24 green:0.25 blue:0.27 alpha:0.96].CGColor,
+        (id)[UIColor colorWithRed:0.15 green:0.16 blue:0.18 alpha:0.96].CGColor,
+        (id)[UIColor colorWithRed:0.06 green:0.07 blue:0.08 alpha:0.96].CGColor,
+        (id)[UIColor colorWithRed:0.09 green:0.10 blue:0.11 alpha:0.96].CGColor
+    ];
+    layer.locations = @[@0.0, @0.49, @0.50, @1.0];
+    layer.startPoint = CGPointMake(0.5, 0.0);
+    layer.endPoint = CGPointMake(0.5, 1.0);
+    return layer;
+}
+
++ (CAGradientLayer *)classicAquaSelectionGradientWithBounds:(CGRect)bounds {
+    CAGradientLayer *layer = [CAGradientLayer layer];
+    layer.frame = bounds;
+    layer.colors = @[
+        (id)[UIColor colorWithRed:0.361 green:0.639 blue:0.949 alpha:1.0].CGColor, // #5CA3F2
+        (id)[UIColor colorWithRed:0.161 green:0.455 blue:0.820 alpha:1.0].CGColor  // #2974D1
+    ];
+    layer.startPoint = CGPointMake(0.5, 0.0);
+    layer.endPoint = CGPointMake(0.5, 1.0);
+    return layer;
+}
+
++ (UIImage *)classicSilverBarButtonBackground {
+    static UIImage *img = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        CGSize sz = CGSizeMake(24.0, 30.0);
+        UIGraphicsBeginImageContextWithOptions(sz, NO, 0.0);
+        CGContextRef ctx = UIGraphicsGetCurrentContext();
+        CGRect rect = CGRectInset(CGRectMake(0, 0, sz.width, sz.height), 0.5, 0.5);
+        UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:5.0];
+
+        CGContextSaveGState(ctx);
+        [path addClip];
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        NSArray *colors = @[
+            (id)[UIColor colorWithRed:0.98 green:0.98 blue:0.99 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.87 green:0.89 blue:0.91 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.80 green:0.82 blue:0.86 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.85 green:0.87 blue:0.90 alpha:1.0].CGColor
+        ];
+        CGFloat locs[4] = {0.0, 0.49, 0.50, 1.0};
+        CGGradientRef g = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)colors, locs);
+        CGContextDrawLinearGradient(ctx, g, CGPointZero, CGPointMake(0, sz.height), 0);
+        CGGradientRelease(g);
+        CGColorSpaceRelease(cs);
+        CGContextRestoreGState(ctx);
+
+        [[self darkSteelBorderColor] setStroke];
+        path.lineWidth = 1.0;
+        [path stroke];
+
+        img = [UIGraphicsGetImageFromCurrentImageContext() resizableImageWithCapInsets:UIEdgeInsetsMake(6, 6, 6, 6)];
+        UIGraphicsEndImageContext();
+    });
+    return img;
+}
+
++ (UIImage *)classicDarkBarButtonBackground {
+    static UIImage *img = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        CGSize sz = CGSizeMake(24.0, 30.0);
+        UIGraphicsBeginImageContextWithOptions(sz, NO, 0.0);
+        CGContextRef ctx = UIGraphicsGetCurrentContext();
+        CGRect rect = CGRectInset(CGRectMake(0, 0, sz.width, sz.height), 0.5, 0.5);
+        UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:5.0];
+
+        CGContextSaveGState(ctx);
+        [path addClip];
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        NSArray *colors = @[
+            (id)[UIColor colorWithRed:0.32 green:0.33 blue:0.36 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.18 green:0.19 blue:0.21 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.09 green:0.10 blue:0.11 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.13 green:0.14 blue:0.16 alpha:1.0].CGColor
+        ];
+        CGFloat locs[4] = {0.0, 0.49, 0.50, 1.0};
+        CGGradientRef g = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)colors, locs);
+        CGContextDrawLinearGradient(ctx, g, CGPointZero, CGPointMake(0, sz.height), 0);
+        CGGradientRelease(g);
+        CGColorSpaceRelease(cs);
+        CGContextRestoreGState(ctx);
+
+        [[UIColor colorWithWhite:0.0 alpha:0.85] setStroke];
+        path.lineWidth = 1.0;
+        [path stroke];
+
+        UIBezierPath *innerTop = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(rect, 1.0, 1.0) cornerRadius:4.0];
+        [[UIColor colorWithWhite:1.0 alpha:0.16] setStroke];
+        innerTop.lineWidth = 0.8;
+        [innerTop stroke];
+
+        img = [UIGraphicsGetImageFromCurrentImageContext() resizableImageWithCapInsets:UIEdgeInsetsMake(6, 6, 6, 6)];
+        UIGraphicsEndImageContext();
+    });
+    return img;
+}
+
 + (CAGradientLayer *)silverSidebarGradientWithBounds:(CGRect)bounds {
     return [self brushedAluminumGradientWithBounds:bounds];
 }
@@ -321,17 +430,13 @@
 
     NSString *initial = title.length > 0 ? [[title substringToIndex:1] uppercaseString] : @"S";
     UIFont *font = [self boldFontOfSize:MAX(16.0, size.width * 0.28)];
-    NSShadow *sh = [[NSShadow alloc] init];
-    sh.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.35];
-    sh.shadowOffset = CGSizeMake(0, 2);
-    NSDictionary *attrs = @{
-        NSFontAttributeName: font,
-        NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.92],
-        NSShadowAttributeName: sh
-    };
-    CGSize textSize = [initial sizeWithAttributes:attrs];
+    CGSize textSize = [initial sizeWithFont:font];
     CGPoint textOrigin = CGPointMake((size.width - textSize.width) * 0.5, (size.height - textSize.height) * 0.5);
-    [initial drawAtPoint:textOrigin withAttributes:attrs];
+    CGContextSaveGState(ctx);
+    CGContextSetShadowWithColor(ctx, CGSizeMake(0, 2), 2.0, [UIColor colorWithWhite:0.0 alpha:0.35].CGColor);
+    [[UIColor colorWithWhite:1.0 alpha:0.92] setFill];
+    [initial drawAtPoint:textOrigin withFont:font];
+    CGContextRestoreGState(ctx);
 
     UIImage *result = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();

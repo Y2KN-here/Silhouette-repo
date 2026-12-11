@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Cross-compiles libFLAC as a static ARMv7 library (libFLAC.a) for iOS 9.0+.
+# Cross-compiles libFLAC as a static ARMv7 library (libFLAC.a) for iOS 6.0+.
 # Run inside WSL2 Ubuntu after scripts/setup_wsl_toolchain.sh.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -46,7 +46,7 @@ if [ ! -d "$SRC_DIR" ]; then
     rm -f "/tmp/${FLAC_TAR}"
 fi
 
-echo "Configuring libFLAC ${FLAC_VERSION} for armv7 (iOS 9.0 min)..."
+echo "Configuring libFLAC ${FLAC_VERSION} for armv7 (iOS 6.0 min)..."
 cmake -S "$SRC_DIR" -B "$BUILD_DIR" \
     -DCMAKE_SYSTEM_NAME=Darwin \
     -DCMAKE_OSX_ARCHITECTURES=armv7 \
@@ -55,8 +55,8 @@ cmake -S "$SRC_DIR" -B "$BUILD_DIR" \
     -DCMAKE_CXX_COMPILER="$TOOLCHAIN_BIN/clang++" \
     -DCMAKE_AR="$AR_BIN" \
     -DCMAKE_RANLIB="$RANLIB_BIN" \
-    -DCMAKE_C_FLAGS="-target armv7-apple-ios9.0 -arch armv7 -isysroot $SDK_PATH -miphoneos-version-min=9.0 -std=c99 -O3" \
-    -DCMAKE_CXX_FLAGS="-target armv7-apple-ios9.0 -arch armv7 -isysroot $SDK_PATH -miphoneos-version-min=9.0 -O3" \
+    -DCMAKE_C_FLAGS="-target armv7-apple-ios6.0 -arch armv7 -isysroot $SDK_PATH -miphoneos-version-min=6.0 -std=c99 -O3" \
+    -DCMAKE_CXX_FLAGS="-target armv7-apple-ios6.0 -arch armv7 -isysroot $SDK_PATH -miphoneos-version-min=6.0 -O3" \
     -DCMAKE_INSTALL_PREFIX="$PREFIX_DIR" \
     -DBUILD_SHARED_LIBS=OFF \
     -DBUILD_CXXLIBS=OFF \

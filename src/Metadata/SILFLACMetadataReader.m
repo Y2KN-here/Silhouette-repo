@@ -39,7 +39,7 @@
 + (NSInteger)parseRatingFromString:(NSString *)str {
     if (str.length == 0) return 0;
     double val = [str doubleValue];
-    if (val > 0.0 && val <= 1.0 && [str containsString:@"."]) {
+    if (val > 0.0 && val <= 1.0 && [str rangeOfString:@"."].location != NSNotFound) {
         return MAX(1, MIN(5, (NSInteger)llround(val * 5.0)));
     }
     if (val > 5.0 && val <= 100.0) {
@@ -265,7 +265,7 @@
             if (!keyStr) continue;
             NSString *upper = [keyStr uppercaseString];
 
-            if ([upper isEqualToString:@"TRCK"] || [upper containsString:@"TRKN"]) {
+            if ([upper isEqualToString:@"TRCK"] || [upper rangeOfString:@"TRKN"].location != NSNotFound) {
                 if (item.numberValue && item.numberValue.integerValue > 0) {
                     track.trackNumber = item.numberValue.integerValue;
                 } else if (item.stringValue.length > 0) {
@@ -275,7 +275,7 @@
                     uint16_t tn = ((uint16_t)b[2] << 8) | b[3];
                     if (tn > 0) track.trackNumber = tn;
                 }
-            } else if ([upper isEqualToString:@"TPOS"] || [upper containsString:@"DISK"]) {
+            } else if ([upper isEqualToString:@"TPOS"] || [upper rangeOfString:@"DISK"].location != NSNotFound) {
                 if (item.numberValue && item.numberValue.integerValue > 0) {
                     track.discNumber = item.numberValue.integerValue;
                 } else if (item.stringValue.length > 0) {
@@ -285,11 +285,11 @@
                     uint16_t dn = ((uint16_t)b[2] << 8) | b[3];
                     if (dn > 0) track.discNumber = dn;
                 }
-            } else if ([upper isEqualToString:@"TPE2"] || [upper containsString:@"AART"]) {
+            } else if ([upper isEqualToString:@"TPE2"] || [upper rangeOfString:@"AART"].location != NSNotFound) {
                 if (item.stringValue.length > 0) track.albumArtist = item.stringValue;
-            } else if ([upper isEqualToString:@"TCON"] || [upper containsString:@"GEN"]) {
+            } else if ([upper isEqualToString:@"TCON"] || [upper rangeOfString:@"GEN"].location != NSNotFound) {
                 if (item.stringValue.length > 0 && track.genre.length == 0) track.genre = item.stringValue;
-            } else if ([upper isEqualToString:@"TYER"] || [upper isEqualToString:@"TDRC"] || [upper containsString:@"DAY"]) {
+            } else if ([upper isEqualToString:@"TYER"] || [upper isEqualToString:@"TDRC"] || [upper rangeOfString:@"DAY"].location != NSNotFound) {
                 if (track.year == 0 && item.stringValue.length >= 4) track.year = [self parseYearFromString:item.stringValue];
             }
         }

@@ -1,5 +1,6 @@
 #import "SILImportViewController.h"
 #import "App/SILTheme.h"
+#import "App/SILCompat.h"
 #import "App/SILSpikeViewController.h"
 #import "Library/SILLibraryService.h"
 #import "Importer/SILFileImporter.h"
@@ -34,21 +35,15 @@
         [weakSelf handleWiFiUploadBatch:batch];
     };
 
-    _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleGrouped];
-    _tableView.translatesAutoresizingMaskIntoConstraints = NO;
+    _tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleGrouped];
+    _tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _tableView.backgroundColor = [SILTheme steelTextureColor];
+    _tableView.backgroundView = nil;
     _tableView.separatorColor = [SILTheme subtleSeparatorColor];
     _tableView.dataSource = self;
     _tableView.delegate = self;
-    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 84.0)];
+    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 24.0)];
     [self.view addSubview:_tableView];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [_tableView.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [_tableView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_tableView.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor]
-    ]];
 }
 
 #pragma mark - Wi-Fi Batch Handling
@@ -282,83 +277,58 @@
 - (void)presentImportAlbumFlowFromCell:(UITableViewCell *)sourceCell {
     NSArray<NSString *> *dirs = [[SILFileImporter sharedImporter] discoverImportableDirectories];
     if (dirs.count == 0) {
-        UIAlertController *emptyAlert = [UIAlertController alertControllerWithTitle:@"No Folders Found"
-                                                                            message:@"Copy an album folder (with cover.jpg/png and audio files) into /var/mobile/Media/Silhouette/Music or use the Wi-Fi server's Import Album tab."
-                                                                     preferredStyle:UIAlertControllerStyleAlert];
-        [emptyAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:emptyAlert animated:YES completion:nil];
+        [SILCompatAlert showAlertWithTitle:@"No Folders Found"
+                                   message:@"Copy an album folder (with cover.jpg/png and audio files) into /var/mobile/Media/Silhouette/Music or use the Wi-Fi server's Import Album tab."
+                               cancelTitle:@"OK"];
         return;
     }
 
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Select Album Folder"
-                                                                   message:@"Choose a folder inside USB / Documents Music"
-                                                            preferredStyle:UIAlertControllerStyleActionSheet];
-    __weak typeof(self) weakSelf = self;
+    NSMutableArray<NSString *> *labels = [NSMutableArray arrayWithCapacity:dirs.count];
     for (NSString *dirPath in dirs) {
-        NSString *label = [NSString stringWithFormat:@"%@ (%@)", [dirPath lastPathComponent], [[dirPath stringByDeletingLastPathComponent] lastPathComponent]];
-        [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
-            [weakSelf promptMetadataAndImportAlbumDirectory:dirPath];
-        }]];
+        [labels addObject:[NSString stringWithFormat:@"%@ (%@)", [dirPath lastPathComponent], [[dirPath stringByDeletingLastPathComponent] lastPathComponent]]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    if (sheet.popoverPresentationController) {
-        sheet.popoverPresentationController.sourceView = sourceCell ?: self.view;
-        sheet.popoverPresentationController.sourceRect = sourceCell ? sourceCell.bounds : CGRectMake(self.view.bounds.size.width * 0.5, 160, 1, 1);
-    }
-    [self presentViewController:sheet animated:YES completion:nil];
+
+    __weak typeof(self) weakSelf = self;
+    [SILCompatAlert showActionSheetWithTitle:@"Select Album Folder"
+                                    fromView:(sourceCell ?: self.view)
+                                buttonTitles:labels
+                                  completion:^(NSInteger index) {
+        if (index >= 0 && index < (NSInteger)dirs.count) {
+            [weakSelf promptMetadataAndImportAlbumDirectory:dirs[index]];
+        }
+    }];
 }
 
 - (void)promptMetadataAndImportAlbumDirectory:(NSString *)dirPath {
     NSString *defaultAlbum = [dirPath lastPathComponent];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Import Album"
-                                                                   message:[NSString stringWithFormat:@"Folder: %@\nBlank fields preserve embedded track tags.", defaultAlbum]
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Album Title";
-        tf.text = defaultAlbum;
-    }];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Author / Artist (optional override)";
-    }];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Year (e.g. 2015, optional)";
-        tf.keyboardType = UIKeyboardTypeNumberPad;
-    }];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Star Rating (0 - 5, optional)";
-        tf.keyboardType = UIKeyboardTypeNumberPad;
-    }];
-
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Import Album" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+    [SILCompatAlert showTextPromptWithTitle:@"Import Album"
+                                    message:[NSString stringWithFormat:@"Folder: %@\nEnter album title (embedded tags are preserved).", defaultAlbum]
+                                placeholder:@"Album Title"
+                                initialText:defaultAlbum
+                               confirmTitle:@"Import Album"
+                                 completion:^(NSString *albName) {
         if ([SILLibraryService sharedService].demoModeActive) {
             [[SILLibraryService sharedService] toggleDemoPreviewTracks:NO];
         }
-        NSString *albName = alert.textFields[0].text;
-        NSString *artName = alert.textFields[1].text;
-        NSInteger year = [alert.textFields[2].text integerValue];
-        NSInteger rating = [alert.textFields[3].text integerValue];
-        rating = MAX(0, MIN(5, rating));
-
-        weakSelf.batchStatusText = [NSString stringWithFormat:@"Importing album \"%@\"...", albName.length > 0 ? albName : defaultAlbum];
+        NSString *resolvedName = albName.length > 0 ? albName : defaultAlbum;
+        weakSelf.batchStatusText = [NSString stringWithFormat:@"Importing album \"%@\"...", resolvedName];
         [weakSelf.tableView reloadData];
 
         [[SILFileImporter sharedImporter] importAlbumDirectory:dirPath
                                                      albumName:albName
-                                                    artistName:artName
-                                                          year:year
-                                                        rating:rating
+                                                    artistName:nil
+                                                          year:0
+                                                        rating:0
                                                     completion:^(SILImportSummary *summary) {
             [[SILLibraryService sharedService] reloadLibraryFromDisk];
             weakSelf.batchStatusText = [NSString stringWithFormat:@"Imported album \"%@\" (%ld file(s) indexed, %ld failed)",
-                                        albName.length > 0 ? albName : defaultAlbum,
+                                        resolvedName,
                                         (long)summary.scannedFiles,
                                         (long)summary.failedFiles];
             [weakSelf.tableView reloadData];
         }];
-    }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
+    }];
 }
 
 - (void)presentImportPlaylistFlowFromCell:(UITableViewCell *)sourceCell {
@@ -369,75 +339,59 @@
     [sources addObjectsFromArray:dirs];
 
     if (sources.count == 0) {
-        UIAlertController *emptyAlert = [UIAlertController alertControllerWithTitle:@"No Folders or M3U Files Found"
-                                                                            message:@"Copy an .m3u/.m3u8 playlist or folder into /var/mobile/Media/Silhouette/Music, or use the Wi-Fi server's Import Playlist tab."
-                                                                     preferredStyle:UIAlertControllerStyleAlert];
-        [emptyAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:emptyAlert animated:YES completion:nil];
+        [SILCompatAlert showAlertWithTitle:@"No Folders or M3U Files Found"
+                                   message:@"Copy an .m3u/.m3u8 playlist or folder into /var/mobile/Media/Silhouette/Music, or use the Wi-Fi server's Import Playlist tab."
+                               cancelTitle:@"OK"];
         return;
     }
 
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Select Playlist Source"
-                                                                   message:@"Choose an .m3u/.m3u8 playlist or folder"
-                                                            preferredStyle:UIAlertControllerStyleActionSheet];
-    __weak typeof(self) weakSelf = self;
+    NSMutableArray<NSString *> *titles = [NSMutableArray arrayWithCapacity:sources.count];
     for (NSString *path in sources) {
         BOOL isM3U = ([[path.pathExtension lowercaseString] isEqualToString:@"m3u"] ||
                       [[path.pathExtension lowercaseString] isEqualToString:@"m3u8"]);
         NSString *prefix = isM3U ? @"[M3U] " : @"[Folder] ";
-        NSString *title = [prefix stringByAppendingString:[path lastPathComponent]];
-        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
-            [weakSelf promptMetadataAndImportPlaylistPath:path];
-        }]];
+        [titles addObject:[prefix stringByAppendingString:[path lastPathComponent]]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    if (sheet.popoverPresentationController) {
-        sheet.popoverPresentationController.sourceView = sourceCell ?: self.view;
-        sheet.popoverPresentationController.sourceRect = sourceCell ? sourceCell.bounds : CGRectMake(self.view.bounds.size.width * 0.5, 210, 1, 1);
-    }
-    [self presentViewController:sheet animated:YES completion:nil];
+
+    __weak typeof(self) weakSelf = self;
+    [SILCompatAlert showActionSheetWithTitle:@"Select Playlist Source"
+                                    fromView:(sourceCell ?: self.view)
+                                buttonTitles:titles
+                                  completion:^(NSInteger index) {
+        if (index >= 0 && index < (NSInteger)sources.count) {
+            [weakSelf promptMetadataAndImportPlaylistPath:sources[index]];
+        }
+    }];
 }
 
 - (void)promptMetadataAndImportPlaylistPath:(NSString *)sourcePath {
     NSString *defaultName = [[sourcePath lastPathComponent] stringByDeletingPathExtension];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Import Playlist"
-                                                                   message:[NSString stringWithFormat:@"Source: %@", [sourcePath lastPathComponent]]
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Playlist Name";
-        tf.text = defaultName;
-    }];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Star Rating for tracks (0 - 5, optional)";
-        tf.keyboardType = UIKeyboardTypeNumberPad;
-    }];
-
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Import Playlist" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+    [SILCompatAlert showTextPromptWithTitle:@"Import Playlist"
+                                    message:[NSString stringWithFormat:@"Source: %@", [sourcePath lastPathComponent]]
+                                placeholder:@"Playlist Name"
+                                initialText:defaultName
+                               confirmTitle:@"Import Playlist"
+                                 completion:^(NSString *plName) {
         if ([SILLibraryService sharedService].demoModeActive) {
             [[SILLibraryService sharedService] toggleDemoPreviewTracks:NO];
         }
-        NSString *plName = alert.textFields[0].text;
-        NSInteger rating = [alert.textFields[1].text integerValue];
-        rating = MAX(0, MIN(5, rating));
-
-        weakSelf.batchStatusText = [NSString stringWithFormat:@"Importing playlist \"%@\"...", plName.length > 0 ? plName : defaultName];
+        NSString *resolvedName = plName.length > 0 ? plName : defaultName;
+        weakSelf.batchStatusText = [NSString stringWithFormat:@"Importing playlist \"%@\"...", resolvedName];
         [weakSelf.tableView reloadData];
 
         [[SILFileImporter sharedImporter] importPlaylistFromPath:sourcePath
                                                     playlistName:plName
-                                                          rating:rating
+                                                          rating:0
                                                       completion:^(SILImportSummary *summary, NSInteger playlistTrackCount) {
             [[SILLibraryService sharedService] reloadLibraryFromDisk];
             weakSelf.batchStatusText = [NSString stringWithFormat:@"Imported playlist \"%@\" (%ld tracks, %ld new)",
-                                        plName.length > 0 ? plName : defaultName,
+                                        resolvedName,
                                         (long)playlistTrackCount,
                                         (long)summary.addedOrUpdatedFiles];
             [weakSelf.tableView reloadData];
         }];
-    }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
+    }];
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {

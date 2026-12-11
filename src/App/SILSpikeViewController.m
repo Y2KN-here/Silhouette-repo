@@ -1,5 +1,6 @@
 #import "SILSpikeViewController.h"
 #import "SILTheme.h"
+#import "SILCompat.h"
 
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -82,82 +83,60 @@ static OSStatus SILToneRenderCallback(void *inRefCon,
     [self refreshDiagnostics];
 }
 
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    if (self.heroGradient) {
-        self.heroGradient.frame = self.heroCard.bounds;
-    }
-}
-
 - (void)buildUI {
     self.heroCard = [[UIView alloc] init];
-    self.heroCard.translatesAutoresizingMaskIntoConstraints = NO;
-    [SILTheme applySilverCardStyleToView:self.heroCard cornerRadius:14.0];
+    [SILTheme applySilverCardStyleToView:self.heroCard cornerRadius:6.0];
     self.heroGradient = [SILTheme silverHeaderGradientWithBounds:CGRectZero];
-    self.heroGradient.cornerRadius = 14.0;
+    self.heroGradient.cornerRadius = 6.0;
     [self.heroCard.layer insertSublayer:self.heroGradient atIndex:0];
     [self.view addSubview:self.heroCard];
 
     self.titleLabel = [[UILabel alloc] init];
-    self.titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.titleLabel.backgroundColor = [UIColor clearColor];
     self.titleLabel.text = @"Silhouette Audio & Toolchain Probe";
-    self.titleLabel.font = [UIFont systemFontOfSize:24.0 weight:UIFontWeightSemibold];
+    self.titleLabel.font = [SILTheme boldFontOfSize:22.0];
     self.titleLabel.textColor = [SILTheme primaryTextColor];
     [self.heroCard addSubview:self.titleLabel];
 
     self.subtitleLabel = [[UILabel alloc] init];
-    self.subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.subtitleLabel.text = @"Standalone /Applications/Silhouette.app • ARMv7 • iOS 9.3.5 Target";
-    self.subtitleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightRegular];
+    self.subtitleLabel.backgroundColor = [UIColor clearColor];
+    self.subtitleLabel.text = @"Standalone /Applications/Silhouette.app • ARMv7 • iOS 6.1.3+ Target";
+    self.subtitleLabel.font = [SILTheme regularFontOfSize:13.5];
     self.subtitleLabel.textColor = [SILTheme secondaryTextColor];
     self.subtitleLabel.numberOfLines = 0;
     [self.heroCard addSubview:self.subtitleLabel];
 
-    self.audioTestButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.audioTestButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.audioTestButton = [UIButton buttonWithType:UIButtonTypeCustom];
     [self.audioTestButton setTitle:@"Start 440 Hz AUGraph + NBandEQ Test" forState:UIControlStateNormal];
-    self.audioTestButton.titleLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightMedium];
-    self.audioTestButton.backgroundColor = [SILTheme surfaceColor];
-    self.audioTestButton.layer.cornerRadius = 10.0;
-    self.audioTestButton.layer.borderWidth = 1.0;
-    self.audioTestButton.layer.borderColor = [SILTheme hairlineBorderColor].CGColor;
+    self.audioTestButton.titleLabel.font = [SILTheme boldFontOfSize:15.0];
+    [SILTheme applyGlossySilverButton:self.audioTestButton cornerRadius:5.0];
     [self.audioTestButton addTarget:self action:@selector(toggleAudioTest:) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:self.audioTestButton];
 
     self.diagnosticsTextView = [[UITextView alloc] init];
-    self.diagnosticsTextView.translatesAutoresizingMaskIntoConstraints = NO;
     self.diagnosticsTextView.editable = NO;
-    self.diagnosticsTextView.font = [UIFont fontWithName:@"Menlo" size:13.0] ?: [UIFont systemFontOfSize:13.0];
+    self.diagnosticsTextView.font = [UIFont fontWithName:@"CourierNewPSMT" size:13.0] ?: [UIFont systemFontOfSize:13.0];
     self.diagnosticsTextView.textColor = [SILTheme primaryTextColor];
-    self.diagnosticsTextView.textContainerInset = UIEdgeInsetsMake(16.0, 16.0, 16.0, 16.0);
-    [SILTheme applySilverCardStyleToView:self.diagnosticsTextView cornerRadius:12.0];
+    self.diagnosticsTextView.contentInset = UIEdgeInsetsMake(10.0, 10.0, 10.0, 10.0);
+    [SILTheme applySilverCardStyleToView:self.diagnosticsTextView cornerRadius:6.0];
     [self.view addSubview:self.diagnosticsTextView];
+}
 
-    // iOS 9 compatible Auto Layout using topLayoutGuide / bottomLayoutGuide
-    [NSLayoutConstraint activateConstraints:@[
-        [self.heroCard.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor constant:20.0],
-        [self.heroCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24.0],
-        [self.heroCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24.0],
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat w = CGRectGetWidth(self.view.bounds);
+    CGFloat h = CGRectGetHeight(self.view.bounds);
+    CGFloat margin = 20.0;
+    CGFloat cw = MAX(200.0, w - margin * 2.0);
 
-        [self.titleLabel.topAnchor constraintEqualToAnchor:self.heroCard.topAnchor constant:20.0],
-        [self.titleLabel.leadingAnchor constraintEqualToAnchor:self.heroCard.leadingAnchor constant:20.0],
-        [self.titleLabel.trailingAnchor constraintEqualToAnchor:self.heroCard.trailingAnchor constant:-20.0],
+    self.heroCard.frame = CGRectMake(margin, 16.0, cw, 94.0);
+    self.heroGradient.frame = self.heroCard.bounds;
+    self.titleLabel.frame = CGRectMake(16.0, 16.0, cw - 32.0, 28.0);
+    self.subtitleLabel.frame = CGRectMake(16.0, 48.0, cw - 32.0, 32.0);
 
-        [self.subtitleLabel.topAnchor constraintEqualToAnchor:self.titleLabel.bottomAnchor constant:6.0],
-        [self.subtitleLabel.leadingAnchor constraintEqualToAnchor:self.heroCard.leadingAnchor constant:20.0],
-        [self.subtitleLabel.trailingAnchor constraintEqualToAnchor:self.heroCard.trailingAnchor constant:-20.0],
-        [self.subtitleLabel.bottomAnchor constraintEqualToAnchor:self.heroCard.bottomAnchor constant:-20.0],
-
-        [self.audioTestButton.topAnchor constraintEqualToAnchor:self.heroCard.bottomAnchor constant:16.0],
-        [self.audioTestButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24.0],
-        [self.audioTestButton.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24.0],
-        [self.audioTestButton.heightAnchor constraintEqualToConstant:48.0],
-
-        [self.diagnosticsTextView.topAnchor constraintEqualToAnchor:self.audioTestButton.bottomAnchor constant:16.0],
-        [self.diagnosticsTextView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24.0],
-        [self.diagnosticsTextView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24.0],
-        [self.diagnosticsTextView.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor constant:-20.0]
-    ]];
+    self.audioTestButton.frame = CGRectMake(margin, CGRectGetMaxY(self.heroCard.frame) + 14.0, cw, 40.0);
+    CGFloat diagTop = CGRectGetMaxY(self.audioTestButton.frame) + 14.0;
+    self.diagnosticsTextView.frame = CGRectMake(margin, diagTop, cw, MAX(120.0, h - diagTop - 20.0));
 }
 
 - (void)refreshDiagnostics {
@@ -201,11 +180,9 @@ static OSStatus SILToneRenderCallback(void *inRefCon,
     if (!self.audioConfigured) {
         NSError *err = nil;
         if (![self setupAndStartAudioGraph:&err]) {
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Audio Probe Failed"
-                                                                       message:err.localizedDescription ?: @"Unknown CoreAudio error"
-                                                                preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-            [self presentViewController:alert animated:YES completion:nil];
+            [SILCompatAlert showAlertWithTitle:@"Audio Probe Failed"
+                                       message:err.localizedDescription ?: @"Unknown CoreAudio error"
+                                   cancelTitle:@"OK"];
             return;
         }
     }

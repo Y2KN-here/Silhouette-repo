@@ -2,7 +2,6 @@
 #import "UI/Library/SILAlbumDetailViewController.h"
 #import "App/SILTheme.h"
 #import "App/SILIcons.h"
-#import "App/SILAmbientColor.h"
 #import "Library/SILLibraryService.h"
 #import "Library/SILModels.h"
 #import <QuartzCore/QuartzCore.h>
@@ -19,9 +18,8 @@
         _coverImageView = [[UIImageView alloc] init];
         _coverImageView.contentMode = UIViewContentModeScaleAspectFill;
         _coverImageView.clipsToBounds = YES;
-        _coverImageView.layer.cornerRadius = 5.0;
         _coverImageView.layer.borderWidth = 1.0;
-        _coverImageView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.55].CGColor;
+        _coverImageView.layer.borderColor = [UIColor colorWithWhite:0.25 alpha:1.0].CGColor;
         [self addSubview:_coverImageView];
 
         _reflectionImageView = [[UIImageView alloc] init];
@@ -53,7 +51,6 @@
 @property (strong, nonatomic) NSMutableDictionary<NSNumber *, SILCoverFlowCardView *> *visibleCards;
 @property (assign, nonatomic) CGFloat currentOffset;
 @property (assign, nonatomic) CGFloat targetOffset;
-@property (assign, nonatomic) NSInteger lastAmbientIndex;
 @property (strong, nonatomic) CADisplayLink *displayLink;
 @end
 
@@ -67,88 +64,59 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Cover Flow";
-    self.view.backgroundColor = [SILTheme canvasBackgroundColor];
+    self.view.backgroundColor = [UIColor blackColor];
     self.visibleCards = [NSMutableDictionary dictionary];
-    self.lastAmbientIndex = NSNotFound;
 
     self.stageView = [[UIView alloc] init];
-    self.stageView.translatesAutoresizingMaskIntoConstraints = NO;
     self.stageView.clipsToBounds = YES;
 
     self.stageGradient = [CAGradientLayer layer];
     self.stageGradient.colors = @[
-        (id)[UIColor colorWithRed:0.93 green:0.94 blue:0.96 alpha:1.0].CGColor,
-        (id)[UIColor colorWithRed:0.78 green:0.80 blue:0.84 alpha:1.0].CGColor,
-        (id)[UIColor colorWithRed:0.86 green:0.88 blue:0.91 alpha:1.0].CGColor
+        (id)[UIColor colorWithRed:0.08 green:0.09 blue:0.10 alpha:1.0].CGColor,
+        (id)[UIColor blackColor].CGColor,
+        (id)[UIColor colorWithRed:0.05 green:0.05 blue:0.06 alpha:1.0].CGColor
     ];
-    self.stageGradient.locations = @[@0.0, @0.66, @1.0];
+    self.stageGradient.locations = @[@0.0, @0.68, @1.0];
     [self.stageView.layer insertSublayer:self.stageGradient atIndex:0];
     [self.view addSubview:self.stageView];
 
     self.floorLineView = [[UIView alloc] init];
-    self.floorLineView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.65];
+    self.floorLineView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
     [self.stageView addSubview:self.floorLineView];
 
     self.albumTitleLabel = [[UILabel alloc] init];
-    self.albumTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.albumTitleLabel.font = [SILTheme boldFontOfSize:22.0];
-    self.albumTitleLabel.textColor = [SILTheme primaryTextColor];
+    self.albumTitleLabel.backgroundColor = [UIColor clearColor];
+    self.albumTitleLabel.font = [SILTheme boldFontOfSize:20.0];
+    self.albumTitleLabel.textColor = [UIColor whiteColor];
     self.albumTitleLabel.textAlignment = NSTextAlignmentCenter;
-    [SILTheme applyEmbossedLabelStyle:self.albumTitleLabel];
+    self.albumTitleLabel.shadowColor = [UIColor blackColor];
+    self.albumTitleLabel.shadowOffset = CGSizeMake(0.0, -1.0);
     [self.view addSubview:self.albumTitleLabel];
 
     self.artistLabel = [[UILabel alloc] init];
-    self.artistLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.artistLabel.font = [SILTheme regularFontOfSize:15.0];
-    self.artistLabel.textColor = [SILTheme secondaryTextColor];
+    self.artistLabel.backgroundColor = [UIColor clearColor];
+    self.artistLabel.font = [SILTheme regularFontOfSize:14.0];
+    self.artistLabel.textColor = [UIColor colorWithWhite:0.72 alpha:1.0];
     self.artistLabel.textAlignment = NSTextAlignmentCenter;
-    [SILTheme applyEmbossedLabelStyle:self.artistLabel];
     [self.view addSubview:self.artistLabel];
 
-    self.playCenterButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.playCenterButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.playCenterButton setImage:[SILIcons icon:SILIconPlay size:15.0 color:[SILTheme accentColor]] forState:UIControlStateNormal];
+    self.playCenterButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    [self.playCenterButton setBackgroundImage:[SILTheme classicDarkBarButtonBackground] forState:UIControlStateNormal];
+    [self.playCenterButton setImage:[SILIcons icon:SILIconPlay size:13.0 color:[UIColor whiteColor]] forState:UIControlStateNormal];
     [self.playCenterButton setTitle:@"  Play Album" forState:UIControlStateNormal];
-    self.playCenterButton.titleLabel.font = [SILTheme boldFontOfSize:14.5];
-    self.playCenterButton.tintColor = [SILTheme accentColor];
-    [SILTheme applyGlossySilverButton:self.playCenterButton cornerRadius:9.0];
+    self.playCenterButton.titleLabel.font = [SILTheme boldFontOfSize:13.5];
+    [self.playCenterButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [self.playCenterButton addTarget:self action:@selector(onPlayCenter:) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:self.playCenterButton];
 
     self.emptyLabel = [[UILabel alloc] init];
-    self.emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.emptyLabel.backgroundColor = [UIColor clearColor];
     self.emptyLabel.text = @"Import FLAC albums (or load UI Preview Albums from Import Music) to browse in Cover Flow.";
     self.emptyLabel.font = [SILTheme boldFontOfSize:15.0];
-    self.emptyLabel.textColor = [SILTheme secondaryTextColor];
+    self.emptyLabel.textColor = [UIColor colorWithWhite:0.68 alpha:1.0];
     self.emptyLabel.textAlignment = NSTextAlignmentCenter;
     self.emptyLabel.numberOfLines = 0;
-    [SILTheme applyEmbossedLabelStyle:self.emptyLabel];
     [self.view addSubview:self.emptyLabel];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [self.stageView.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [self.stageView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [self.stageView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [self.stageView.bottomAnchor constraintEqualToAnchor:self.albumTitleLabel.topAnchor constant:-12.0],
-
-        [self.albumTitleLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24.0],
-        [self.albumTitleLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24.0],
-        [self.albumTitleLabel.bottomAnchor constraintEqualToAnchor:self.artistLabel.topAnchor constant:-4.0],
-
-        [self.artistLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24.0],
-        [self.artistLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24.0],
-        [self.artistLabel.bottomAnchor constraintEqualToAnchor:self.playCenterButton.topAnchor constant:-12.0],
-
-        [self.playCenterButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.playCenterButton.widthAnchor constraintEqualToConstant:168.0],
-        [self.playCenterButton.heightAnchor constraintEqualToConstant:38.0],
-        [self.playCenterButton.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor constant:-84.0],
-
-        [self.emptyLabel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.emptyLabel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-20.0],
-        [self.emptyLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:32.0],
-        [self.emptyLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-32.0]
-    ]];
 
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
     [self.stageView addGestureRecognizer:pan];
@@ -162,7 +130,17 @@
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    CGFloat w = CGRectGetWidth(self.view.bounds);
+    CGFloat h = CGRectGetHeight(self.view.bounds);
+
+    self.playCenterButton.frame = CGRectMake(floor((w - 150.0) * 0.5), h - 54.0, 150.0, 34.0);
+    self.artistLabel.frame = CGRectMake(24.0, CGRectGetMinY(self.playCenterButton.frame) - 28.0, w - 48.0, 18.0);
+    self.albumTitleLabel.frame = CGRectMake(24.0, CGRectGetMinY(self.artistLabel.frame) - 26.0, w - 48.0, 24.0);
+
+    self.stageView.frame = CGRectMake(0.0, 0.0, w, MAX(120.0, CGRectGetMinY(self.albumTitleLabel.frame) - 8.0));
     self.stageGradient.frame = self.stageView.bounds;
+
+    self.emptyLabel.frame = CGRectMake(32.0, floor((h - 60.0) * 0.5), w - 64.0, 60.0);
     [self layoutFlowCards];
 }
 
@@ -172,7 +150,6 @@
         [v removeFromSuperview];
     }
     [self.visibleCards removeAllObjects];
-    self.lastAmbientIndex = NSNotFound;
 
     BOOL empty = (self.albums.count == 0);
     self.emptyLabel.hidden = !empty;
@@ -183,7 +160,7 @@
 
     self.currentOffset = 0.0;
     [self layoutFlowCards];
-    [self updateMetadataAndAmbientColor];
+    [self updateMetadata];
 }
 
 - (void)handlePan:(UIPanGestureRecognizer *)pan {
@@ -197,7 +174,7 @@
         self.currentOffset -= delta.x / 180.0;
         self.currentOffset = MAX(-0.35, MIN((CGFloat)self.albums.count - 0.65, self.currentOffset));
         [self layoutFlowCards];
-        [self updateMetadataAndAmbientColor];
+        [self updateMetadata];
     } else if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled) {
         CGPoint vel = [pan velocityInView:self.stageView];
         CGFloat projected = self.currentOffset - (vel.x / 1400.0);
@@ -239,7 +216,7 @@
         self.currentOffset += diff * 0.22;
     }
     [self layoutFlowCards];
-    [self updateMetadataAndAmbientColor];
+    [self updateMetadata];
 }
 
 - (void)stopMomentum {
@@ -253,32 +230,12 @@
     return MAX(0, MIN((NSInteger)self.albums.count - 1, idx));
 }
 
-- (void)updateMetadataAndAmbientColor {
+- (void)updateMetadata {
     if (self.albums.count == 0) return;
     NSInteger idx = [self clampedCenterIndex];
     SILAlbum *alb = self.albums[idx];
     self.albumTitleLabel.text = alb.title;
     self.artistLabel.text = [NSString stringWithFormat:@"%@  •  %ld", alb.artist, (long)alb.year];
-
-    if (idx != self.lastAmbientIndex) {
-        self.lastAmbientIndex = idx;
-        UIImage *art = [[SILLibraryService sharedService] artworkForHash:alb.artworkHash title:alb.title size:CGSizeMake(64, 64)];
-        SILAmbientPalette *palette = [SILAmbientColor paletteForImage:art];
-
-        CABasicAnimation *colorAnim = [CABasicAnimation animationWithKeyPath:@"colors"];
-        colorAnim.duration = 0.45;
-        NSArray *newColors = @[
-            (id)[SILTheme surfaceColor].CGColor,
-            (id)palette.softGlowColor.CGColor,
-            (id)palette.deepAmbientColor.CGColor
-        ];
-        colorAnim.fromValue = self.stageGradient.colors;
-        colorAnim.toValue = newColors;
-        self.stageGradient.colors = newColors;
-        [self.stageGradient addAnimation:colorAnim forKey:@"ambientColors"];
-
-        self.playCenterButton.tintColor = palette.primaryTint;
-    }
 }
 
 - (void)layoutFlowCards {
@@ -306,36 +263,43 @@
     for (NSInteger i = minIdx; i <= maxIdx; i++) {
         SILCoverFlowCardView *card = self.visibleCards[@(i)];
         if (!card) {
+            card = [[SILCoverFlowCardView alloc] init];
             SILAlbum *alb = self.albums[i];
-            card = [[SILCoverFlowCardView alloc] initWithFrame:CGRectZero];
-            UIImage *art = [[SILLibraryService sharedService] artworkForHash:alb.artworkHash
-                                                                       title:alb.title
-                                                                        size:CGSizeMake(280, 280)];
+            UIImage *art = [[SILLibraryService sharedService] artworkForHash:alb.artworkHash title:alb.title size:CGSizeMake(280, 280)];
             card.coverImageView.image = art;
             card.reflectionImageView.image = [SILTheme reflectionImageForImage:art heightRatio:0.34];
             [self.stageView addSubview:card];
             self.visibleCards[@(i)] = card;
         }
-
         [card layoutWithCardSize:cardSize];
-        card.center = center;
 
         CGFloat delta = (CGFloat)i - self.currentOffset;
         CGFloat absDelta = fabs(delta);
-        CGFloat clamped = MIN(1.0, absDelta);
 
         CATransform3D t = CATransform3DIdentity;
-        t.m34 = -1.0 / 900.0;
+        t.m34 = -1.0 / 680.0;
 
-        CGFloat tx = delta * (cardSize * 0.42) + (delta > 0 ? 1 : (delta < 0 ? -1 : 0)) * (clamped * cardSize * 0.34);
-        CGFloat tz = -clamped * 155.0;
-        CGFloat angle = (delta > 0 ? -1.0 : (delta < 0 ? 1.0 : 0.0)) * clamped * (56.0 * M_PI / 180.0);
+        CGFloat xShift = 0.0;
+        CGFloat angle = 0.0;
+        CGFloat zShift = 0.0;
 
-        t = CATransform3DTranslate(t, tx, 0.0, tz);
+        if (absDelta < 0.001) {
+            zShift = 55.0;
+        } else {
+            CGFloat sign = (delta > 0) ? 1.0 : -1.0;
+            CGFloat clamped = MIN(1.0, absDelta);
+            xShift = sign * (cardSize * 0.44 * clamped + MAX(0.0, absDelta - 1.0) * (cardSize * 0.24));
+            angle = -sign * (M_PI * 0.36) * clamped;
+            zShift = -90.0 * clamped - MAX(0.0, absDelta - 1.0) * 26.0;
+        }
+
+        t = CATransform3DTranslate(t, xShift, 0.0, zShift);
         t = CATransform3DRotate(t, angle, 0.0, 1.0, 0.0);
+
         card.layer.transform = t;
-        card.layer.zPosition = 100.0 - absDelta * 10.0;
-        card.alpha = MAX(0.45, 1.0 - absDelta * 0.16);
+        card.center = center;
+        card.layer.zPosition = 200.0 - absDelta * 30.0;
+        card.alpha = MAX(0.25, 1.0 - MAX(0.0, absDelta - 2.2) * 0.35);
     }
 }
 

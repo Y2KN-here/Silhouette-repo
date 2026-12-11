@@ -212,7 +212,7 @@
                     }
                     boundary = [boundary stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\" \t"]];
                 }
-            } else if ([k isEqualToString:@"expect"] && [[v lowercaseString] containsString:@"100-continue"]) {
+            } else if ([k isEqualToString:@"expect"] && [[v lowercaseString] rangeOfString:@"100-continue"].location != NSNotFound) {
                 expectContinue = YES;
             }
         }

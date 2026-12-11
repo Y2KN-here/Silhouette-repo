@@ -1,22 +1,23 @@
-# Silhouette — Standalone iOS 9.3.5 / ARMv7 Application Makefile (Theos)
-# Note: Use ARCHS=armv7 and SDK 9.3 (or 10.3) with deployment target 9.0.
+# Silhouette — Standalone iOS 6.1.3+ / ARMv7 Application Makefile (Theos)
+# Note: Use ARCHS=armv7 and SDK 9.3 (or 10.3) with deployment target 6.0.
 # Built completely headlessly without ibtool or actool.
 
 SDK_VERSION ?= 9.3
-TARGET := iphone:clang:$(SDK_VERSION):9.0
+TARGET := iphone:clang:$(SDK_VERSION):6.0
 ARCHS := armv7
 
-# Keep packaging cleanly targeting /Applications/Silhouette.app (no Substrate tweak injection)
+# Keep packaging cleanly targeting /Applications/SilhouetteClassic.app (no Substrate tweak injection)
 INSTALL_TARGET_PROCESSES =
 
 include $(THEOS)/makefiles/common.mk
 
-APPLICATION_NAME = Silhouette
-Silhouette_INSTALL_PATH = /Applications
-Silhouette_FILES = \
+APPLICATION_NAME = SilhouetteClassic
+SilhouetteClassic_INSTALL_PATH = /Applications
+SilhouetteClassic_FILES = \
 	src/App/main.m \
 	src/App/SILAppDelegate.m \
 	src/App/SILTheme.m \
+	src/App/SILCompat.m \
 	src/App/SILIcons.m \
 	src/App/SILAmbientColor.m \
 	src/App/SILRootViewController.m \
@@ -46,7 +47,7 @@ Silhouette_FILES = \
 	src/UI/Equalizer/SILEqualizerViewController.m \
 	src/UI/Import/SILImportViewController.m
 
-Silhouette_FRAMEWORKS = \
+SilhouetteClassic_FRAMEWORKS = \
 	UIKit \
 	Foundation \
 	CoreGraphics \
@@ -58,23 +59,23 @@ Silhouette_FRAMEWORKS = \
 	MediaPlayer \
 	ImageIO
 
-Silhouette_LIBRARIES = sqlite3
-Silhouette_CFLAGS = -fobjc-arc -Wall -Wextra -Wno-unused-parameter -Isrc
-Silhouette_LDFLAGS = -Wl,-dead_strip
-Silhouette_CODESIGN_FLAGS = -Sentitlements.plist
+SilhouetteClassic_LIBRARIES = sqlite3
+SilhouetteClassic_CFLAGS = -fobjc-arc -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations -Isrc
+SilhouetteClassic_LDFLAGS = -Wl,-dead_strip
+SilhouetteClassic_CODESIGN_FLAGS = -Sentitlements.plist
 
 # Link static libFLAC.a when built via scripts/build_libflac_armv7.sh
 LIBFLAC_DIR = third_party/prebuilt/armv7
 ifneq ($(wildcard $(LIBFLAC_DIR)/lib/libFLAC.a),)
-	Silhouette_CFLAGS += -DSIL_HAS_LIBFLAC=1 -I$(LIBFLAC_DIR)/include
-	Silhouette_LDFLAGS += $(LIBFLAC_DIR)/lib/libFLAC.a
+	SilhouetteClassic_CFLAGS += -DSIL_HAS_LIBFLAC=1 -I$(LIBFLAC_DIR)/include
+	SilhouetteClassic_LDFLAGS += $(LIBFLAC_DIR)/lib/libFLAC.a
 endif
 
 include $(THEOS_MAKE_PATH)/application.mk
 
-# Stage resources/Info.plist and flat PNG icons directly into Silhouette.app
+# Stage resources/Info.plist and flat PNG icons directly into SilhouetteClassic.app
 before-stage::
-	@mkdir -p $(THEOS_STAGING_DIR)/Applications/Silhouette.app
-	@cp resources/Info.plist $(THEOS_STAGING_DIR)/Applications/Silhouette.app/Info.plist
-	@cp resources/icons/*.png $(THEOS_STAGING_DIR)/Applications/Silhouette.app/ 2>/dev/null || true
+	@mkdir -p $(THEOS_STAGING_DIR)/Applications/SilhouetteClassic.app
+	@cp resources/Info.plist $(THEOS_STAGING_DIR)/Applications/SilhouetteClassic.app/Info.plist
+	@cp resources/icons/*.png $(THEOS_STAGING_DIR)/Applications/SilhouetteClassic.app/ 2>/dev/null || true
 	@chmod 0755 layout/DEBIAN/postinst layout/DEBIAN/postrm

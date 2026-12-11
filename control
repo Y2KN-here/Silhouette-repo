@@ -1,12 +1,12 @@
-Package: com.silhouette.player
-Name: Silhouette
-Version: 0.7.0-1
+Package: com.silhouette.classic
+Name: Silhouette Classic
+Version: 0.1
 Architecture: iphoneos-arm
 Maintainer: Silhouette Project <maintainer@example.com>
 Author: Silhouette Project
 Section: Multimedia
 Priority: optional
-Depends: firmware (>= 9.0)
-Description: Native offline lossless & compressed music player (FLAC, ALAC, AAC, MP3, WAV) for iPad 2 (iOS 9.3.5, ARMv7). Standalone application installed to /Applications/Silhouette.app with no Substrate or SpringBoard injection.
+Depends: firmware (>= 6.0)
+Description: Native offline lossless & compressed music player (FLAC, ALAC, AAC, MP3, WAV) for iOS 6.1.3+ (ARMv7) with classic iOS 6 Apple design. Standalone application installed to /Applications/SilhouetteClassic.app with no Substrate or SpringBoard injection.
 Depiction: https://y2kn-here.github.io/Silhouette-repo/depictions/com.silhouette.player.html
 Icon: https://y2kn-here.github.io/Silhouette-repo/CydiaIcon.png

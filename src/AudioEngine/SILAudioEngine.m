@@ -158,7 +158,7 @@ static OSStatus SILAudioRenderCallback(void *inRefCon,
 
 - (BOOL)activateAudioSession:(NSError **)outError {
     AVAudioSession *session = [AVAudioSession sharedInstance];
-    if (![session setCategory:AVAudioSessionCategoryPlayback withOptions:0 error:outError]) {
+    if (![session setCategory:AVAudioSessionCategoryPlayback error:outError]) {
         return NO;
     }
     if (![session setActive:YES error:outError]) {
@@ -692,6 +692,9 @@ fail:
 #pragma mark - Lock Screen & Remote Commands
 
 - (void)setupRemoteCommands {
+    if (!NSClassFromString(@"MPRemoteCommandCenter")) {
+        return;
+    }
     MPRemoteCommandCenter *cc = [MPRemoteCommandCenter sharedCommandCenter];
 
     cc.playCommand.enabled = YES;

@@ -1,5 +1,6 @@
 #import "SILPlaylistDetailViewController.h"
 #import "App/SILTheme.h"
+#import "App/SILCompat.h"
 #import "App/SILIcons.h"
 #import "Library/SILLibraryService.h"
 #import "Library/SILModels.h"
@@ -35,58 +36,39 @@
                                                                  action:@selector(onRename:)];
     self.navigationItem.rightBarButtonItems = @[editBtn, renameBtn];
 
-    _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
-    _tableView.translatesAutoresizingMaskIntoConstraints = NO;
-    _tableView.backgroundColor = [SILTheme steelTextureColor];
+    _tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
+    _tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _tableView.backgroundColor = [SILTheme surfaceColor];
     _tableView.separatorColor = [SILTheme subtleSeparatorColor];
     _tableView.dataSource = self;
     _tableView.delegate = self;
-    _tableView.rowHeight = 58.0;
-    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 84.0)];
+    _tableView.rowHeight = 56.0;
+    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 24.0)];
     [self.view addSubview:_tableView];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [_tableView.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [_tableView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_tableView.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor]
-    ]];
 
     [self buildHeader];
     [self reloadTracks];
 }
 
 - (void)buildHeader {
-    UIView *hdr = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.view.bounds), 74.0)];
-    hdr.backgroundColor = [SILTheme surfaceColor];
+    CGFloat w = MAX(320.0, CGRectGetWidth(self.view.bounds));
+    UIView *hdr = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 68.0)];
+    hdr.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    hdr.backgroundColor = [SILTheme canvasBackgroundColor];
 
-    UIButton *playBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    playBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [playBtn setImage:[SILIcons icon:SILIconPlay size:14.0 color:[UIColor whiteColor]] forState:UIControlStateNormal];
+    UIButton *playBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+    playBtn.frame = CGRectMake(20.0, 17.0, 152.0, 34.0);
+    [playBtn setImage:[SILIcons icon:SILIconPlay size:13.0 color:[UIColor whiteColor]] forState:UIControlStateNormal];
     [playBtn setTitle:@"  Play Playlist" forState:UIControlStateNormal];
-    playBtn.titleLabel.font = [SILTheme boldFontOfSize:14.5];
-    playBtn.tintColor = [UIColor whiteColor];
-    [playBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    [SILTheme applyGlossyAccentButton:playBtn accentColor:[SILTheme accentColor] cornerRadius:9.0];
+    playBtn.titleLabel.font = [SILTheme boldFontOfSize:13.5];
+    [SILTheme applyGlossyAccentButton:playBtn accentColor:[SILTheme accentColor] cornerRadius:5.0];
     [playBtn addTarget:self action:@selector(onPlayAll:) forControlEvents:UIControlEventTouchUpInside];
     [hdr addSubview:playBtn];
 
-    UIView *line = [[UIView alloc] init];
-    line.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *line = [[UIView alloc] initWithFrame:CGRectMake(0.0, 67.0, w, 1.0)];
+    line.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     line.backgroundColor = [SILTheme hairlineBorderColor];
     [hdr addSubview:line];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [playBtn.centerYAnchor constraintEqualToAnchor:hdr.centerYAnchor],
-        [playBtn.leadingAnchor constraintEqualToAnchor:hdr.leadingAnchor constant:20.0],
-        [playBtn.widthAnchor constraintEqualToConstant:156.0],
-        [playBtn.heightAnchor constraintEqualToConstant:38.0],
-
-        [line.leadingAnchor constraintEqualToAnchor:hdr.leadingAnchor],
-        [line.trailingAnchor constraintEqualToAnchor:hdr.trailingAnchor],
-        [line.bottomAnchor constraintEqualToAnchor:hdr.bottomAnchor],
-        [line.heightAnchor constraintEqualToConstant:1.0]
-    ]];
     self.tableView.tableHeaderView = hdr;
 }
 
@@ -106,19 +88,18 @@
 }
 
 - (void)onRename:(id)sender {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Rename Playlist"
-                                                                   message:nil
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.text = self.playlist.name;
+    __weak typeof(self) weakSelf = self;
+    [SILCompatAlert showTextPromptWithTitle:@"Rename Playlist"
+                                    message:nil
+                                placeholder:@"Playlist Name"
+                                initialText:self.playlist.name
+                               confirmTitle:@"Save"
+                                 completion:^(NSString *name) {
+        if (name.length > 0) {
+            [[SILLibraryService sharedService] renamePlaylist:weakSelf.playlist toName:name];
+            weakSelf.title = name;
+        }
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        NSString *name = alert.textFields.firstObject.text;
-        [[SILLibraryService sharedService] renamePlaylist:self.playlist toName:name];
-        self.title = name;
-    }]];
-    [self presentViewController:alert animated:YES completion:nil];
 }
 
 #pragma mark - UITableViewDataSource

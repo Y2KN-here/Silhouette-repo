@@ -13,8 +13,6 @@
 @property (strong, nonatomic) NSArray<SILArtist *> *artists;
 @property (strong, nonatomic) NSArray<SILAlbum *> *selectedAlbums;
 @property (assign, nonatomic) NSInteger selectedArtistIndex;
-@property (strong, nonatomic) NSArray<NSLayoutConstraint *> *wideConstraints;
-@property (strong, nonatomic) NSArray<NSLayoutConstraint *> *compactConstraints;
 @end
 
 @implementation SILArtistsViewController
@@ -29,32 +27,29 @@
     self.view.backgroundColor = [SILTheme canvasBackgroundColor];
 
     _artistsTable = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
-    _artistsTable.translatesAutoresizingMaskIntoConstraints = NO;
     _artistsTable.backgroundColor = [SILTheme surfaceColor];
     _artistsTable.separatorColor = [SILTheme subtleSeparatorColor];
     _artistsTable.dataSource = self;
     _artistsTable.delegate = self;
-    _artistsTable.rowHeight = 58.0;
-    _artistsTable.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 84.0)];
+    _artistsTable.rowHeight = 56.0;
+    _artistsTable.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 24.0)];
     [self.view addSubview:_artistsTable];
 
     _dividerView = [[UIView alloc] init];
-    _dividerView.translatesAutoresizingMaskIntoConstraints = NO;
     _dividerView.backgroundColor = [SILTheme hairlineBorderColor];
     [self.view addSubview:_dividerView];
 
     _albumsTable = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
-    _albumsTable.translatesAutoresizingMaskIntoConstraints = NO;
     _albumsTable.backgroundColor = [SILTheme canvasBackgroundColor];
     _albumsTable.separatorColor = [SILTheme subtleSeparatorColor];
     _albumsTable.dataSource = self;
     _albumsTable.delegate = self;
     _albumsTable.rowHeight = 76.0;
-    _albumsTable.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 84.0)];
+    _albumsTable.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 24.0)];
     [self.view addSubview:_albumsTable];
 
     _emptyLabel = [[UILabel alloc] init];
-    _emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _emptyLabel.backgroundColor = [UIColor clearColor];
     _emptyLabel.text = @"No artists indexed yet. Import FLAC music to browse by artist.";
     _emptyLabel.font = [SILTheme mediumFontOfSize:15.0];
     _emptyLabel.textColor = [SILTheme secondaryTextColor];
@@ -62,68 +57,29 @@
     _emptyLabel.numberOfLines = 0;
     [self.view addSubview:_emptyLabel];
 
-    [NSLayoutConstraint activateConstraints:@[
-        [_emptyLabel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [_emptyLabel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-20.0],
-        [_emptyLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:32.0],
-        [_emptyLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-32.0]
-    ]];
-
-    self.wideConstraints = @[
-        [_artistsTable.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [_artistsTable.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_artistsTable.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor],
-        [_artistsTable.widthAnchor constraintEqualToConstant:270.0],
-
-        [_dividerView.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [_dividerView.leadingAnchor constraintEqualToAnchor:_artistsTable.trailingAnchor],
-        [_dividerView.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor],
-        [_dividerView.widthAnchor constraintEqualToConstant:1.0],
-
-        [_albumsTable.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [_albumsTable.leadingAnchor constraintEqualToAnchor:_dividerView.trailingAnchor],
-        [_albumsTable.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_albumsTable.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor]
-    ];
-
-    self.compactConstraints = @[
-        [_artistsTable.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [_artistsTable.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_artistsTable.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_artistsTable.heightAnchor constraintEqualToAnchor:self.view.heightAnchor multiplier:0.42],
-
-        [_dividerView.topAnchor constraintEqualToAnchor:_artistsTable.bottomAnchor],
-        [_dividerView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_dividerView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_dividerView.heightAnchor constraintEqualToConstant:1.0],
-
-        [_albumsTable.topAnchor constraintEqualToAnchor:_dividerView.bottomAnchor],
-        [_albumsTable.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_albumsTable.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_albumsTable.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor]
-    ];
-
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(reloadData)
                                                  name:SILLibraryDidChangeNotification
                                                object:nil];
-    [self updateSplitConstraintsForWidth:CGRectGetWidth(self.view.bounds)];
     [self reloadData];
 }
 
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    [self updateSplitConstraintsForWidth:CGRectGetWidth(self.view.bounds)];
-}
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat w = CGRectGetWidth(self.view.bounds);
+    CGFloat h = CGRectGetHeight(self.view.bounds);
+    self.emptyLabel.frame = CGRectMake(32.0, floor((h - 50.0) * 0.5), w - 64.0, 50.0);
 
-- (void)updateSplitConstraintsForWidth:(CGFloat)width {
-    BOOL wide = (width >= 680.0);
-    if (wide) {
-        [NSLayoutConstraint deactivateConstraints:self.compactConstraints];
-        [NSLayoutConstraint activateConstraints:self.wideConstraints];
+    if (w >= 680.0) {
+        CGFloat leftW = 260.0;
+        self.artistsTable.frame = CGRectMake(0.0, 0.0, leftW, h);
+        self.dividerView.frame = CGRectMake(leftW, 0.0, 1.0, h);
+        self.albumsTable.frame = CGRectMake(leftW + 1.0, 0.0, w - leftW - 1.0, h);
     } else {
-        [NSLayoutConstraint deactivateConstraints:self.wideConstraints];
-        [NSLayoutConstraint activateConstraints:self.compactConstraints];
+        CGFloat topH = floor(h * 0.42);
+        self.artistsTable.frame = CGRectMake(0.0, 0.0, w, topH);
+        self.dividerView.frame = CGRectMake(0.0, topH, w, 1.0);
+        self.albumsTable.frame = CGRectMake(0.0, topH + 1.0, w, h - topH - 1.0);
     }
 }
 

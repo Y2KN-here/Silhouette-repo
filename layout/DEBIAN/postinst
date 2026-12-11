@@ -1,8 +1,8 @@
 #!/bin/sh
 set -e
 
-APP_DIR="/Applications/Silhouette.app"
-APP_BIN="$APP_DIR/Silhouette"
+APP_DIR="/Applications/SilhouetteClassic.app"
+APP_BIN="$APP_DIR/SilhouetteClassic"
 MEDIA_MUSIC_DIR="/var/mobile/Media/Silhouette/Music"
 
 if [ -f "$APP_BIN" ]; then

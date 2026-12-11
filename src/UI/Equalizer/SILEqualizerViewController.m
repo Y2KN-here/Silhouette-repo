@@ -5,6 +5,7 @@
 
 @interface SILEqualizerViewController ()
 @property (strong, nonatomic) UIView *topCard;
+@property (strong, nonatomic) UILabel *eqLabel;
 @property (strong, nonatomic) UISwitch *enableSwitch;
 @property (strong, nonatomic) UISegmentedControl *presetControl;
 @property (strong, nonatomic) UIView *bandsCard;
@@ -29,61 +30,37 @@
 
 - (void)buildUI {
     _topCard = [[UIView alloc] init];
-    _topCard.translatesAutoresizingMaskIntoConstraints = NO;
-    [SILTheme applySilverCardStyleToView:_topCard cornerRadius:12.0];
+    [SILTheme applySilverCardStyleToView:_topCard cornerRadius:6.0];
     [self.view addSubview:_topCard];
 
-    UILabel *eqLbl = [[UILabel alloc] init];
-    eqLbl.translatesAutoresizingMaskIntoConstraints = NO;
-    eqLbl.text = @"10-Band Equaliser (AudioUnit NBandEQ)";
-    eqLbl.font = [SILTheme boldFontOfSize:16.5];
-    eqLbl.textColor = [SILTheme primaryTextColor];
-    [SILTheme applyEmbossedLabelStyle:eqLbl];
-    [_topCard addSubview:eqLbl];
+    _eqLabel = [[UILabel alloc] init];
+    _eqLabel.backgroundColor = [UIColor clearColor];
+    _eqLabel.text = @"10-Band Equaliser (AudioUnit NBandEQ)";
+    _eqLabel.font = [SILTheme boldFontOfSize:16.0];
+    _eqLabel.textColor = [SILTheme primaryTextColor];
+    [SILTheme applyEmbossedLabelStyle:_eqLabel];
+    [_topCard addSubview:_eqLabel];
 
     _enableSwitch = [[UISwitch alloc] init];
-    _enableSwitch.translatesAutoresizingMaskIntoConstraints = NO;
     _enableSwitch.on = YES;
     _enableSwitch.onTintColor = [SILTheme accentColor];
     [_enableSwitch addTarget:self action:@selector(onToggleEnable:) forControlEvents:UIControlEventValueChanged];
     [_topCard addSubview:_enableSwitch];
 
     _presetControl = [[UISegmentedControl alloc] initWithItems:@[@"Flat", @"Acoustic", @"Bass", @"Jazz", @"Rock", @"Vocal", @"Custom"]];
-    _presetControl.translatesAutoresizingMaskIntoConstraints = NO;
+    _presetControl.segmentedControlStyle = UISegmentedControlStyleBar;
     _presetControl.selectedSegmentIndex = 0;
     _presetControl.tintColor = [SILTheme accentColor];
     [_presetControl addTarget:self action:@selector(onPresetChanged:) forControlEvents:UIControlEventValueChanged];
     [_topCard addSubview:_presetControl];
 
     _bandsCard = [[UIView alloc] init];
-    _bandsCard.translatesAutoresizingMaskIntoConstraints = NO;
-    [SILTheme applySilverCardStyleToView:_bandsCard cornerRadius:14.0];
+    [SILTheme applySilverCardStyleToView:_bandsCard cornerRadius:6.0];
     [self.view addSubview:_bandsCard];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [_topCard.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor constant:16.0],
-        [_topCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24.0],
-        [_topCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24.0],
-
-        [eqLbl.topAnchor constraintEqualToAnchor:_topCard.topAnchor constant:16.0],
-        [eqLbl.leadingAnchor constraintEqualToAnchor:_topCard.leadingAnchor constant:18.0],
-
-        [_enableSwitch.centerYAnchor constraintEqualToAnchor:eqLbl.centerYAnchor],
-        [_enableSwitch.trailingAnchor constraintEqualToAnchor:_topCard.trailingAnchor constant:-18.0],
-
-        [_presetControl.topAnchor constraintEqualToAnchor:eqLbl.bottomAnchor constant:14.0],
-        [_presetControl.leadingAnchor constraintEqualToAnchor:_topCard.leadingAnchor constant:18.0],
-        [_presetControl.trailingAnchor constraintEqualToAnchor:_topCard.trailingAnchor constant:-18.0],
-        [_presetControl.bottomAnchor constraintEqualToAnchor:_topCard.bottomAnchor constant:-16.0],
-
-        [_bandsCard.topAnchor constraintEqualToAnchor:_topCard.bottomAnchor constant:16.0],
-        [_bandsCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24.0],
-        [_bandsCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24.0],
-        [_bandsCard.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor constant:-88.0]
-    ]];
 
     for (NSInteger i = 0; i < (NSInteger)self.bandNames.count; i++) {
         UILabel *gainLbl = [[UILabel alloc] init];
+        gainLbl.backgroundColor = [UIColor clearColor];
         gainLbl.font = [SILTheme boldFontOfSize:11.0];
         gainLbl.textColor = [SILTheme secondaryTextColor];
         gainLbl.textAlignment = NSTextAlignmentCenter;
@@ -96,13 +73,14 @@
         slider.maximumValue = 12.0f;
         slider.value = 0.0f;
         slider.tag = i;
-        slider.tintColor = [SILTheme accentColor];
+        slider.minimumTrackTintColor = [SILTheme accentColor];
         slider.transform = CGAffineTransformMakeRotation((CGFloat)(-M_PI_2));
         [slider addTarget:self action:@selector(onSliderChanged:) forControlEvents:UIControlEventValueChanged];
         [_bandsCard addSubview:slider];
         [self.bandSliders addObject:slider];
 
         UILabel *freqLbl = [[UILabel alloc] init];
+        freqLbl.backgroundColor = [UIColor clearColor];
         freqLbl.tag = 1000 + i;
         freqLbl.font = [SILTheme boldFontOfSize:12.0];
         freqLbl.textColor = [SILTheme primaryTextColor];
@@ -114,12 +92,25 @@
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    CGFloat w = CGRectGetWidth(self.view.bounds);
+    CGFloat h = CGRectGetHeight(self.view.bounds);
+    CGFloat margin = 20.0;
+    CGFloat cardW = MAX(200.0, w - margin * 2.0);
+
+    self.topCard.frame = CGRectMake(margin, 14.0, cardW, 102.0);
+    self.eqLabel.frame = CGRectMake(16.0, 14.0, cardW - 110.0, 24.0);
+    self.enableSwitch.center = CGPointMake(cardW - 16.0 - CGRectGetWidth(self.enableSwitch.bounds) * 0.5, 26.0);
+    self.presetControl.frame = CGRectMake(16.0, 52.0, cardW - 32.0, 32.0);
+
+    CGFloat bandsTop = CGRectGetMaxY(self.topCard.frame) + 14.0;
+    self.bandsCard.frame = CGRectMake(margin, bandsTop, cardW, MAX(160.0, h - bandsTop - 20.0));
+
     CGRect b = self.bandsCard.bounds;
     if (CGRectIsEmpty(b)) return;
 
     NSInteger count = self.bandSliders.count;
     CGFloat colWidth = (CGRectGetWidth(b) - 24.0) / (CGFloat)count;
-    CGFloat sliderLength = MAX(100.0, CGRectGetHeight(b) - 86.0);
+    CGFloat sliderLength = MAX(90.0, CGRectGetHeight(b) - 86.0);
 
     for (NSInteger i = 0; i < count; i++) {
         CGFloat cx = 12.0 + colWidth * ((CGFloat)i + 0.5);

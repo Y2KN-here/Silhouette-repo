@@ -19,4 +19,28 @@
     return YES;
 }
 
+- (void)remoteControlReceivedWithEvent:(UIEvent *)event {
+    if (event.type != UIEventTypeRemoteControl) return;
+    SILLibraryService *svc = [SILLibraryService sharedService];
+    switch (event.subtype) {
+        case UIEventSubtypeRemoteControlPlay:
+            if (!svc.isPlaying) [svc togglePlayPause];
+            break;
+        case UIEventSubtypeRemoteControlPause:
+            if (svc.isPlaying) [svc togglePlayPause];
+            break;
+        case UIEventSubtypeRemoteControlTogglePlayPause:
+            [svc togglePlayPause];
+            break;
+        case UIEventSubtypeRemoteControlNextTrack:
+            [svc nextTrack];
+            break;
+        case UIEventSubtypeRemoteControlPreviousTrack:
+            [svc previousTrack];
+            break;
+        default:
+            break;
+    }
+}
+
 @end

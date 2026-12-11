@@ -30,36 +30,35 @@
                                                                 action:@selector(onClearQueue:)];
     self.navigationItem.rightBarButtonItems = @[reorderBtn, clearBtn];
 
-    _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
-    _tableView.translatesAutoresizingMaskIntoConstraints = NO;
-    _tableView.backgroundColor = [SILTheme steelTextureColor];
+    _tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
+    _tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _tableView.backgroundColor = [SILTheme surfaceColor];
     _tableView.separatorColor = [SILTheme subtleSeparatorColor];
     _tableView.dataSource = self;
     _tableView.delegate = self;
-    _tableView.rowHeight = 58.0;
-    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 84.0)];
+    _tableView.rowHeight = 56.0;
+    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 24.0)];
     [self.view addSubview:_tableView];
 
-    _emptyLabel = [[UILabel alloc] init];
-    _emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _emptyLabel = [[UILabel alloc] initWithFrame:CGRectMake(24, 120, 272, 30)];
+    _emptyLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    _emptyLabel.backgroundColor = [UIColor clearColor];
     _emptyLabel.text = @"Playback queue is empty.";
+    _emptyLabel.textAlignment = NSTextAlignmentCenter;
     _emptyLabel.font = [SILTheme boldFontOfSize:15.0];
     _emptyLabel.textColor = [SILTheme secondaryTextColor];
     [SILTheme applyEmbossedLabelStyle:_emptyLabel];
     [self.view addSubview:_emptyLabel];
 
-    [NSLayoutConstraint activateConstraints:@[
-        [_tableView.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [_tableView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_tableView.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor],
-
-        [_emptyLabel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [_emptyLabel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-20.0]
-    ]];
-
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reloadQueue) name:SILPlaybackStateDidChangeNotification object:nil];
     [self reloadQueue];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat w = CGRectGetWidth(self.view.bounds);
+    CGFloat h = CGRectGetHeight(self.view.bounds);
+    self.emptyLabel.frame = CGRectMake(24.0, floor((h - 30.0) * 0.5), w - 48.0, 30.0);
 }
 
 - (void)toggleReorder:(UIBarButtonItem *)sender {

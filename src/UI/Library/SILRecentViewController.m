@@ -22,18 +22,20 @@
     self.title = @"Recently Played";
     self.view.backgroundColor = [SILTheme steelTextureColor];
 
-    _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleGrouped];
-    _tableView.translatesAutoresizingMaskIntoConstraints = NO;
+    _tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleGrouped];
+    _tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _tableView.backgroundColor = [SILTheme steelTextureColor];
+    _tableView.backgroundView = nil;
     _tableView.separatorColor = [SILTheme subtleSeparatorColor];
     _tableView.dataSource = self;
     _tableView.delegate = self;
     _tableView.rowHeight = 62.0;
-    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 84.0)];
+    _tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 24.0)];
     [self.view addSubview:_tableView];
 
-    _emptyLabel = [[UILabel alloc] init];
-    _emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _emptyLabel = [[UILabel alloc] initWithFrame:CGRectMake(32, 120, 256, 60)];
+    _emptyLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    _emptyLabel.backgroundColor = [UIColor clearColor];
     _emptyLabel.text = @"Tracks and albums you play will appear here with persistent play counts.";
     _emptyLabel.font = [SILTheme boldFontOfSize:15.0];
     _emptyLabel.textColor = [SILTheme secondaryTextColor];
@@ -42,21 +44,16 @@
     [SILTheme applyEmbossedLabelStyle:_emptyLabel];
     [self.view addSubview:_emptyLabel];
 
-    [NSLayoutConstraint activateConstraints:@[
-        [_tableView.topAnchor constraintEqualToAnchor:self.topLayoutGuide.bottomAnchor],
-        [_tableView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_tableView.bottomAnchor constraintEqualToAnchor:self.bottomLayoutGuide.topAnchor],
-
-        [_emptyLabel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [_emptyLabel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-20.0],
-        [_emptyLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:32.0],
-        [_emptyLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-32.0]
-    ]];
-
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reloadData) name:SILLibraryDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reloadData) name:SILPlaybackStateDidChangeNotification object:nil];
     [self reloadData];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat w = CGRectGetWidth(self.view.bounds);
+    CGFloat h = CGRectGetHeight(self.view.bounds);
+    self.emptyLabel.frame = CGRectMake(32.0, floor((h - 60.0) * 0.5), w - 64.0, 60.0);
 }
 
 - (void)reloadData {

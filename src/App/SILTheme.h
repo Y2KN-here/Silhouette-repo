@@ -35,6 +35,10 @@
 + (UIImage *)brushedSteelPatternImage;
 + (void)applyRecessedWellStyleToView:(UIView *)view cornerRadius:(CGFloat)radius;
 + (CAGradientLayer *)classicAwningGradientWithBounds:(CGRect)bounds;
++ (CAGradientLayer *)classicDarkGlossyBarGradientWithBounds:(CGRect)bounds;
++ (CAGradientLayer *)classicAquaSelectionGradientWithBounds:(CGRect)bounds;
++ (UIImage *)classicDarkBarButtonBackground;
++ (UIImage *)classicSilverBarButtonBackground;
 + (UIImage *)placeholderArtworkForTitle:(NSString *)title size:(CGSize)size;
 + (UIImage *)reflectionImageForImage:(UIImage *)image heightRatio:(CGFloat)ratio;
 
