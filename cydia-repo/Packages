@@ -264,3 +264,22 @@ Depiction: https://y2kn-here.github.io/Silhouette-repo/depictions/com.y2kn.vellu
 Icon: https://y2kn-here.github.io/Silhouette-repo/VellumIcon.png
 Name: Vellum
 
+Package: com.y2kn.vellum
+Version: 1.0.3-1
+Architecture: iphoneos-arm
+Maintainer: Y2KN <y2kn@users.noreply.github.com>
+Installed-Size: 600
+Depends: firmware (>= 6.0)
+Filename: ./debs/com.y2kn.vellum_1.0.3-1_iphoneos-arm.deb
+Size: 266498
+MD5sum: 0edf2450da7e32059a72cd7a59340388
+SHA1: 715c23bb49588864c040abd82276ecfae82f9f82
+SHA256: 3fc6a55791b192a8107053cce6566a370d79c427abe8106b2d20c390a8381cc3
+Section: Books
+Priority: optional
+Description: Full-featured skeuomorphic iOS 6 chrome e-reader for iPad 2 (EPUB, PDF, CBZ, FB2, TXT, Markdown, HTML). Features 3D page-curl & two-page spreads, CoreText typography, highlights, notes, iOS dictionary lookup, full-text search, reading stats, Wi-Fi Air-Upload server, and OPDS/Calibre bookstore downloads.
+Author: Y2KN
+Depiction: https://y2kn-here.github.io/Silhouette-repo/depictions/com.y2kn.vellum.html
+Icon: https://y2kn-here.github.io/Silhouette-repo/VellumIcon.png
+Name: Vellum
+
